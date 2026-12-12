@@ -428,6 +428,10 @@ The Axel app ran the starter recipe on real data on the same Mac. Calendars and 
 | No Calendars or Reminders permission | "Could not read Calendar:", "Could not read Reminders:", and the run completes with no prompt |
 | External model on a closed port | "Axel cannot reach the model server at 127.0.0.1." |
 | Quit during a run | No result file for that run, no damaged file, the next run completes |
+| Wi-Fi off | The run completes in 6.6 s with the same item counts |
+| App frozen past a scheduled time (`SIGSTOP`, then `SIGCONT`) | The recipe runs once, 7 s after the app continues |
+| Installed app with Full Disk Access | 60 mail, 57 after the filter, 15 messages, 7.1 s |
+| Same data through oMLX, outside the app | 5.1 s, correct format and main item, one sentence mixed two threads |
 
 Quality notes from these runs:
 
@@ -435,7 +439,7 @@ Quality notes from these runs:
 - One marketing mail was listed as an action.
 - When a source could not be read, the model wrote "No calendar events" under the heading. Axel now tells the model that the source is not available, and a new run left the heading empty. The problem line at the top of the result gives the cause.
 
-Not tested: Calendar and Reminders data in the app (no permission on the test build), a wake from sleep past a scheduled time on the real Mac (the scheduler tests cover it), and a run with Wi-Fi off.
+Not tested: Calendar and Reminders data in the app (the installed build does not have these permissions yet), and a wake from real sleep (the frozen-app check and the scheduler tests cover the rule, not the wake notification).
 
 ## 12. Later versions
 
