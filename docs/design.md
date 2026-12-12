@@ -439,7 +439,9 @@ Quality notes from these runs:
 - One marketing mail was listed as an action.
 - When a source could not be read, the model wrote "No calendar events" under the heading. Axel now tells the model that the source is not available, and a new run left the heading empty. The problem line at the top of the result gives the cause.
 
-Not tested: Calendar and Reminders data in the app (the installed build does not have these permissions yet), and a wake from real sleep (the frozen-app check and the scheduler tests cover the rule, not the wake notification).
+With all permissions granted, the installed app completed a run in 5 s with no problem line: 60 mail, 57 after the filter, 15 messages, 0 calendar events and 0 reminders. The same day had 0 events and 0 reminders through MacCP.
+
+Not tested: a run on a day that has calendar events or reminders, and a wake from real sleep (the frozen-app check and the scheduler tests cover the rule, not the wake notification).
 
 ## 12. Later versions
 
