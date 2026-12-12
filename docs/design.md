@@ -406,8 +406,36 @@ All runs on 2026-12-12, on an M5 Max with 128 GB, with the daily digest task.
 | pi agent, local oMLX | Inkling-2-Mini-oQ4e-mtp | 23 s, correct main item, 2 format errors, 1 failed script |
 | Recipe style, local oMLX | Inkling-2-Mini-oQ4e-mtp | 9 s, correct, 0 format errors |
 | Recipe style, MLX Swift in process | Qwen3.6-35B-A3B-4bit | 13 s, correct main item, 1 false item from an old digest mail, 20.2 GB peak |
+| Recipe style, MLX Swift in process, 3 runs | Qwen3.5-9B-MLX-4bit | 4 to 10 s, about 89 tokens per second, 7.2 GB peak, correct main item in 3 of 3, a settled message thread listed as an action in 3 of 3 |
 
 The test programs are throwaway and are not part of the repo.
+
+### 11.1 Version 1 app, Qwen3.5-9B-MLX-4bit, 2026-12-12
+
+The Axel app ran the starter recipe on real data on the same Mac. Calendars and Reminders had no permission in these runs.
+
+| Check | Result |
+|---|---|
+| Test suite | 255 tests, 0 failures, 0 skipped |
+| Run time | 6.5 to 11.3 s in 3 runs |
+| Memory of the Axel process | 8.0 GB peak, 6.2 GB after the run with the model loaded |
+| Items read | 60 mail (the limit; 94 in 2 days), 57 after the filter, 15 messages (15 in the Messages database) |
+| Each listed item is in the source | Yes: 2 mail senders and 2 message senders, checked in the Mail and Messages databases |
+| Format | Headings in order, no markdown |
+| Old digest mail in the result | None |
+| Network use in a run | No network connection of the Axel process (`nettop`, `lsof`) |
+| No Full Disk Access | The result starts with "Could not read Mail:", and the run completes |
+| No Calendars or Reminders permission | "Could not read Calendar:", "Could not read Reminders:", and the run completes with no prompt |
+| External model on a closed port | "Axel cannot reach the model server at 127.0.0.1." |
+| Quit during a run | No result file for that run, no damaged file, the next run completes |
+
+Quality notes from these runs:
+
+- A message thread with no open question was listed as an action.
+- One marketing mail was listed as an action.
+- When a source cannot be read, the model writes "No calendar events" under the heading. The problem line at the top of the result gives the true cause.
+
+Not tested: Calendar and Reminders data in the app (no permission on the test build), a wake from sleep past a scheduled time on the real Mac (the scheduler tests cover it), and a run with Wi-Fi off.
 
 ## 12. Later versions
 
@@ -420,7 +448,8 @@ The test programs are throwaway and are not part of the repo.
 
 | Risk | State | Plan |
 |---|---|---|
-| Qwen3.5-9B quality or memory is not good enough on 16 GB | Unproven, the test waits for a download | Run the spike with it before the plan is final. If it fails, test the next candidates (Gemma 4 12B, Gemma 4 E4B) or raise the minimum to 24 GB |
+| Qwen3.5-9B quality is not good enough | Partly proven: it finds the main item and keeps the format, but it lists settled threads and some marketing mail as actions (section 11.1) | Tune the starter text, and compare with Gemma 4 12B on a set of saved days |
+| Qwen3.5-9B memory on a 16 GB Mac | Measured on a 128 GB Mac only: 8.0 GB peak for the Axel process. No 16 GB Mac was tested | Test on a 16 GB Mac before release. If it swaps, lower the default `limit` and `preview_chars`, or raise the minimum to 24 GB |
 | Speed on a base-chip 16 GB Mac | Unproven, no such Mac was tested | Test on one before release |
 | MLX Swift LM does not support a model the user wants | Known: Inkling has no implementation | The model list shows "not supported". The external setting covers it |
 | A long day of mail exceeds the context | Not seen: one day was about 10,000 tokens | The step fails with a clear message. `limit` and `preview_chars` are the controls |
