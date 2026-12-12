@@ -32,17 +32,8 @@ public final class EventKitReminders: ReminderSource, @unchecked Sendable {
     public init() {}
 
     public func authorize() async throws {
-        switch EKEventStore.authorizationStatus(for: .reminder) {
-        case .fullAccess:
-            return
-        case .denied, .restricted, .writeOnly:
+        guard RunTimeAccess.allows(EKEventStore.authorizationStatus(for: .reminder)) else {
             throw DataError.permissionMissing(.reminders)
-        default:
-            let granted = (try? await store.requestFullAccessToReminders()) ?? false
-
-            guard granted else {
-                throw DataError.permissionMissing(.reminders)
-            }
         }
     }
 

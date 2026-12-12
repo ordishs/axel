@@ -68,3 +68,20 @@ final class PermissionsTests: XCTestCase {
         ])
     }
 }
+
+final class RunTimeAccessTests: XCTestCase {
+    func testOnlyFullAccessAllowsAReadAndNothingAsksThePerson() {
+        XCTAssertTrue(RunTimeAccess.allows(.fullAccess))
+        XCTAssertFalse(RunTimeAccess.allows(.notDetermined))
+        XCTAssertFalse(RunTimeAccess.allows(.denied))
+        XCTAssertFalse(RunTimeAccess.allows(.restricted))
+        XCTAssertFalse(RunTimeAccess.allows(.writeOnly))
+    }
+
+    func testContactsNeedAuthorizedStatus() {
+        XCTAssertTrue(RunTimeAccess.allows(contacts: .authorized))
+        XCTAssertFalse(RunTimeAccess.allows(contacts: .notDetermined))
+        XCTAssertFalse(RunTimeAccess.allows(contacts: .denied))
+        XCTAssertFalse(RunTimeAccess.allows(contacts: .restricted))
+    }
+}

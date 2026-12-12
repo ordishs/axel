@@ -96,6 +96,16 @@ public struct PermissionProbes: Sendable {
     }
 }
 
+public enum RunTimeAccess {
+    public static func allows(_ status: EKAuthorizationStatus) -> Bool {
+        status == .fullAccess
+    }
+
+    public static func allows(contacts status: CNAuthorizationStatus) -> Bool {
+        status == .authorized
+    }
+}
+
 public struct PermissionChecker: Sendable {
     public static let protectedFile = NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db"
 

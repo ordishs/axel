@@ -23,7 +23,7 @@ public final class LiveContacts: ContactsProviding, @unchecked Sendable {
     }
 
     public func all() throws -> [(name: String, handles: [String])] {
-        guard CNContactStore.authorizationStatus(for: .contacts) == .authorized else {
+        guard RunTimeAccess.allows(contacts: CNContactStore.authorizationStatus(for: .contacts)) else {
             throw DataError.permissionMissing(.contacts)
         }
 

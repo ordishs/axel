@@ -27,17 +27,8 @@ public final class EventKitEvents: EventSource, @unchecked Sendable {
     public init() {}
 
     public func authorize() async throws {
-        switch EKEventStore.authorizationStatus(for: .event) {
-        case .fullAccess:
-            return
-        case .denied, .restricted, .writeOnly:
+        guard RunTimeAccess.allows(EKEventStore.authorizationStatus(for: .event)) else {
             throw DataError.permissionMissing(.calendars)
-        default:
-            let granted = (try? await store.requestFullAccessToEvents()) ?? false
-
-            guard granted else {
-                throw DataError.permissionMissing(.calendars)
-            }
         }
     }
 
