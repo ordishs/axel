@@ -44,7 +44,8 @@ let package = Package(
         .target(
             name: "AxelTestSupport",
             dependencies: ["AxelCore", "AxelData"],
-            path: "Tests/AxelTestSupport"
+            path: "Tests/AxelTestSupport",
+            linkerSettings: [.linkedLibrary("sqlite3")]
         ),
         .testTarget(name: "AxelDataTests", dependencies: ["AxelData", "AxelTestSupport"]),
         .testTarget(name: "AxelCoreTests", dependencies: ["AxelCore", "AxelTestSupport"]),
