@@ -17,8 +17,12 @@ The design is a draft and waits for approval:
 
 ## Why
 
-Agent assistants send the full text of a mail to a remote model to make a summary. The user
-must trust that remote party. Axel does the same work with a model that runs inside the app.
+Other agent assistants send your data to a model on a remote server. To make a summary of one
+mail, they send the full text of that mail. You must trust the company that operates the
+server.
+
+Axel does the same work with a model that runs inside the app. Your mail, messages and notes
+do not leave your Mac, so there is no remote party to trust.
 
 ## How it works
 
