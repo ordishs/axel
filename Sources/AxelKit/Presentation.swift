@@ -1,0 +1,57 @@
+import AxelCore
+import Foundation
+
+public enum Presentation {
+    public static func triggerText(_ trigger: Trigger) -> String {
+        switch trigger {
+        case .manual:
+            return "Manual only"
+        case .daily(let time):
+            return "Every day at \(time.text)"
+        case .weekly(let days, let time):
+            let names = Weekday.allCases.filter(days.contains).map { $0.rawValue.capitalized }
+
+            return "\(names.isEmpty ? "No day" : names.joined(separator: ", ")) at \(time.text)"
+        case .everyHours(let count):
+            return count == 1 ? "Every hour" : "Every \(count) hours"
+        }
+    }
+
+    static func format(_ pattern: String, _ date: Date, _ calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = pattern
+
+        return formatter.string(from: date)
+    }
+
+    public static func runTime(_ date: Date, now: Date, calendar: Calendar) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 99
+
+        switch days {
+        case 0: return "Today " + format("HH:mm", date, calendar)
+        case 1: return "Yesterday " + format("HH:mm", date, calendar)
+        default: return format("d MMM HH:mm", date, calendar)
+        }
+    }
+
+    public static func stateText(_ outcome: RunOutcome) -> String {
+        switch outcome.state {
+        case .completed:
+            let seconds = max(1, Int(outcome.seconds.rounded()))
+
+            return seconds < 60 ? "Completed in \(seconds) s" : "Completed in \(seconds / 60) min \(seconds % 60) s"
+        case .completedWithProblems:
+            return "Completed with problems"
+        case .failed:
+            return "Failed"
+        }
+    }
+
+    public static func problemText(_ problem: RecipeProblem) -> String {
+        (problem.step.map { "Step \($0 + 1): " } ?? "") + problem.message
+    }
+}
