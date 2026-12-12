@@ -185,9 +185,13 @@ import Observation
         await scheduler?.runNow(id: id)
     }
 
-    public func save(_ recipe: Recipe, replacing id: String?) throws {
-        _ = try recipeStore.save(recipe, replacing: id)
+    @discardableResult
+    public func save(_ recipe: Recipe, replacing id: String?) throws -> String {
+        let saved = try recipeStore.save(recipe, replacing: id)
+
         reload()
+
+        return saved.id
     }
 
     public func deleteRecipe(_ id: String) throws {

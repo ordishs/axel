@@ -37,7 +37,7 @@ public struct RecipeRunner: Sendable {
         }
     }
 
-    static func kind(of action: ReadAction) -> DatasetKind {
+    public static func kind(of action: ReadAction) -> DatasetKind {
         switch action {
         case .mailList, .mailSearch: return .mail
         case .calendarEvents: return .calendar

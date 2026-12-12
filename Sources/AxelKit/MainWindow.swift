@@ -11,6 +11,17 @@ public struct MainWindow: View {
     let model: AppModel
 
     @State private var selection: SidebarSelection?
+    @State private var editing: EditTarget?
+
+    struct EditTarget: Identifiable {
+        let id = UUID()
+        let recipeID: String?
+        let form: RecipeFormModel
+    }
+
+    private func edit(_ file: RecipeFile?) {
+        editing = EditTarget(recipeID: file?.id, form: RecipeFormModel(recipe: file?.recipe, enabled: model.settings.enabledSources))
+    }
 
     public init(model: AppModel) {
         self.model = model
@@ -42,6 +53,14 @@ public struct MainWindow: View {
                         }
                         .tag(SidebarSelection.recipe(file.id))
                     }
+
+                    Button {
+                        edit(nil)
+                    } label: {
+                        Label("New recipe", systemImage: "plus")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
                 }
 
                 Section {
@@ -55,7 +74,7 @@ public struct MainWindow: View {
             switch selection {
             case .recipe(let id):
                 if let file = model.recipes.first(where: { $0.id == id }) {
-                    RecipeDetailView(model: model, file: file).id(id)
+                    RecipeDetailView(model: model, file: file, onEdit: { edit(file) }).id(id)
                 } else {
                     ContentUnavailableView("Recipe not found", systemImage: "questionmark.folder")
                 }
@@ -88,6 +107,14 @@ public struct MainWindow: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.reload()
+        }
+        .sheet(item: $editing) { target in
+            RecipeFormView(form: target.form, title: target.recipeID == nil ? "New recipe" : "Edit recipe", onSave: { recipe in
+                selection = .recipe(try model.save(recipe, replacing: target.recipeID))
+                editing = nil
+            }, onCancel: {
+                editing = nil
+            })
         }
         .alert("Axel", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } })) {
             Button("OK") { model.lastError = nil }

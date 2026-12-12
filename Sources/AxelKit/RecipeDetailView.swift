@@ -4,6 +4,7 @@ import SwiftUI
 struct RecipeDetailView: View {
     let model: AppModel
     let file: RecipeFile
+    let onEdit: () -> Void
 
     @State private var confirmDelete = false
 
@@ -39,6 +40,9 @@ struct RecipeDetailView: View {
                         Label(running ? "Running…" : "Run now", systemImage: "play.fill")
                     }
                     .disabled(model.activeRecipeID != nil || file.recipe == nil || !file.problems.isEmpty)
+
+                    Button("Edit", action: onEdit)
+                        .disabled(running || file.recipe == nil)
 
                     Button("Delete", role: .destructive) {
                         confirmDelete = true
@@ -84,7 +88,7 @@ struct RecipeDetailView: View {
                         }
                     }
                 } else {
-                    Text("No result yet. Use “Run now”, or wait for the schedule.").foregroundStyle(.secondary)
+                    Text(file.recipe?.trigger == .manual ? "No result yet. Use “Run now”." : "No result yet. Use “Run now”, or wait for the schedule.").foregroundStyle(.secondary)
                 }
             }
             .padding(20)
