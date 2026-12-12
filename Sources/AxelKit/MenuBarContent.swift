@@ -42,7 +42,7 @@ public struct MenuBarContent: View {
         }
 
         ForEach(model.results.prefix(5)) { result in
-            Button("\(result.unread ? "● " : "")\(result.outcome.recipeName), \(result.outcome.started.formatted(date: .abbreviated, time: .shortened))") {
+            Button("\(result.unread ? "● " : "")\(result.outcome.recipeName), \(Presentation.runTime(result.outcome.started, now: Date(), calendar: .current))") {
                 model.requestOpen(resultID: result.id)
             }
         }

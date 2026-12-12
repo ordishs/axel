@@ -1,37 +1,98 @@
+import AppKit
 import AxelCore
 import SwiftUI
 
-public enum SidebarItem: String, CaseIterable, Identifiable {
-    case recipes = "Recipes"
-    case results = "Results"
-    case settings = "Settings"
-
-    public var id: String { rawValue }
-
-    var symbol: String {
-        switch self {
-        case .recipes: return "list.bullet.rectangle"
-        case .results: return "tray.full"
-        case .settings: return "gearshape"
-        }
-    }
+public enum SidebarSelection: Hashable {
+    case recipe(String)
+    case results
 }
 
 public struct MainWindow: View {
-    @State private var selection: SidebarItem? = .recipes
+    let model: AppModel
 
-    public init() {}
+    @State private var selection: SidebarSelection?
+
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    private func hasUnread(_ file: RecipeFile) -> Bool {
+        guard let name = file.recipe?.name else { return false }
+
+        return model.results.contains { $0.unread && $0.outcome.recipeName == name }
+    }
 
     public var body: some View {
         NavigationSplitView {
-            List(SidebarItem.allCases, selection: $selection) { item in
-                Label(item.rawValue, systemImage: item.symbol).tag(item)
+            List(selection: $selection) {
+                Section("Recipes") {
+                    ForEach(model.recipes) { file in
+                        HStack(spacing: 6) {
+                            Label(file.recipe?.name ?? file.url.lastPathComponent, systemImage: "list.bullet.rectangle")
+
+                            Spacer()
+
+                            if !file.problems.isEmpty {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Has problems")
+                            } else if model.activeRecipeID == file.id {
+                                ProgressView().controlSize(.mini)
+                            } else if hasUnread(file) {
+                                Circle().fill(Color.accentColor).frame(width: 7, height: 7).accessibilityLabel("Unread result")
+                            }
+                        }
+                        .tag(SidebarSelection.recipe(file.id))
+                    }
+                }
+
+                Section {
+                    Label("Results", systemImage: "tray.full")
+                        .badge(model.unreadCount)
+                        .tag(SidebarSelection.results)
+                }
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
         } detail: {
-            Text(selection?.rawValue ?? "")
-                .foregroundStyle(.secondary)
+            switch selection {
+            case .recipe(let id):
+                if let file = model.recipes.first(where: { $0.id == id }) {
+                    RecipeDetailView(model: model, file: file).id(id)
+                } else {
+                    ContentUnavailableView("Recipe not found", systemImage: "questionmark.folder")
+                }
+            case .results:
+                ResultsView(model: model)
+            case nil:
+                ContentUnavailableView("Choose a recipe", systemImage: "list.bullet.rectangle")
+            }
         }
-        .frame(minWidth: 720, minHeight: 460)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PrivacyFooter(state: model.privacy)
+        }
+        .frame(minWidth: 760, minHeight: 480)
+        .onAppear {
+            model.reload()
+
+            if selection == nil, let first = model.recipes.first {
+                selection = .recipe(first.id)
+            }
+        }
+        .onChange(of: model.recipes.map(\.id)) {
+            if selection == nil, let first = model.recipes.first {
+                selection = .recipe(first.id)
+            }
+        }
+        .onChange(of: model.openRequests, initial: true) {
+            if model.focusedResultID != nil {
+                selection = .results
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.reload()
+        }
+        .alert("Axel", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } })) {
+            Button("OK") { model.lastError = nil }
+        } message: {
+            Text(model.lastError ?? "")
+        }
     }
 }

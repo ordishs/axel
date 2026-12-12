@@ -1,0 +1,138 @@
+import AxelCore
+import SwiftUI
+
+struct ResultBody: View {
+    let result: StoredResult
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let failure = result.outcome.failure {
+                Label(failure, systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+            }
+
+            if !result.outcome.text.isEmpty {
+                Text(result.outcome.text)
+                    .font(.body.monospacedDigit())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if !result.outcome.steps.isEmpty {
+                DisclosureGroup("Run log") {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(result.outcome.steps.enumerated()), id: \.offset) { index, step in
+                            let count = step.itemCount.map { ", \($0) items" } ?? ""
+                            let line = "\(index + 1). \(step.kind) \(step.name)\(count), \(String(format: "%.1f", step.seconds)) s"
+
+                            Text(step.problem.map { "\(line). \($0)" } ?? line)
+                                .foregroundStyle(step.problem == nil ? .secondary : .primary)
+                        }
+
+                        if !result.outcome.modelName.isEmpty {
+                            Text("Model: \(result.outcome.modelName)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.callout.monospacedDigit())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4)
+                }
+                .font(.callout)
+            }
+        }
+    }
+}
+
+struct ResultHeading: View {
+    let result: StoredResult
+    let showName: Bool
+
+    var symbol: (name: String, color: Color) {
+        switch result.outcome.state {
+        case .completed: return ("checkmark.circle.fill", .green)
+        case .completedWithProblems: return ("exclamationmark.triangle.fill", .orange)
+        case .failed: return ("xmark.octagon.fill", .red)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol.name).foregroundStyle(symbol.color)
+
+            if showName {
+                Text(result.outcome.recipeName).fontWeight(.medium)
+            }
+
+            Text(Presentation.runTime(result.outcome.started, now: Date(), calendar: .current))
+                .fontWeight(showName ? .regular : .medium)
+
+            Text(Presentation.stateText(result.outcome)).foregroundStyle(.secondary)
+
+            if result.unread {
+                Circle().fill(Color.accentColor).frame(width: 7, height: 7).accessibilityLabel("Unread")
+            }
+
+            Spacer()
+        }
+    }
+}
+
+struct ResultRow: View {
+    let model: AppModel
+    let result: StoredResult
+    let showName: Bool
+
+    @State private var open: Bool
+
+    init(model: AppModel, result: StoredResult, showName: Bool, startOpen: Bool = false) {
+        self.model = model
+        self.result = result
+        self.showName = showName
+        _open = State(initialValue: startOpen)
+    }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $open) {
+            ResultBody(result: result).padding(.vertical, 6)
+        } label: {
+            ResultHeading(result: result, showName: showName)
+        }
+        .onChange(of: open, initial: true) {
+            if open, result.unread {
+                model.markRead(result.id)
+            }
+        }
+    }
+}
+
+struct ResultsView: View {
+    let model: AppModel
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if model.results.isEmpty {
+                        ContentUnavailableView("No results yet", systemImage: "tray", description: Text("A result appears here after a recipe runs."))
+                    }
+
+                    ForEach(model.results) { result in
+                        ResultRow(model: model, result: result, showName: true, startOpen: result.id == model.focusedResultID)
+                            .id(result.id + (result.id == model.focusedResultID ? "-open" : ""))
+
+                        Divider()
+                    }
+                }
+                .padding(20)
+            }
+            .onChange(of: model.focusedResultID, initial: true) {
+                if let id = model.focusedResultID {
+                    proxy.scrollTo(id + "-open", anchor: .top)
+                }
+            }
+        }
+        .navigationTitle("Results")
+    }
+}

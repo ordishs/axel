@@ -55,7 +55,7 @@ struct AxelApp: App {
 
     var body: some Scene {
         Window("Axel", id: "main") {
-            MainWindow()
+            MainWindow(model: Composition.model)
         }
 
         MenuBarExtra {
