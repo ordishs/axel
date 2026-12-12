@@ -12,6 +12,7 @@ import Observation
     public private(set) var unreadCount = 0
     public private(set) var privacy: PrivacyState = .local
     public private(set) var openRequests = 0
+    public private(set) var started = false
     public var focusedResultID: String?
     public var lastError: String?
 
@@ -70,6 +71,12 @@ import Observation
 
         recipes = recipeStore.load(enabled: settings.enabledSources)
         refreshResults()
+        started = true
+
+        if settings.onboardingDone {
+            await notifier.requestPermission()
+        }
+
         await tick()
 
         if wakeObserver == nil {

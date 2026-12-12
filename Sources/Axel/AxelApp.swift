@@ -44,7 +44,7 @@ enum Composition {
         scanner: ModelFactory.scanner,
         downloader: ModelDownloader(),
         permissions: { PermissionChecker(enabled: $0) },
-        memoryGB: Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)
+        memoryGB: ModelFactory.physicalMemoryGB
     )
 }
 
@@ -66,6 +66,14 @@ struct AxelApp: App {
     var body: some Scene {
         Window("Axel", id: "main") {
             MainWindow(model: Composition.model, settings: Composition.settings)
+        }
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Axel") {
+                    NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: OnboardingModel.strapline, attributes: [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)])])
+                    NSApplication.shared.activate(ignoringOtherApps: true)
+                }
+            }
         }
 
         MenuBarExtra {

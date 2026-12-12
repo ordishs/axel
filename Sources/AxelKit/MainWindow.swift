@@ -14,6 +14,7 @@ public struct MainWindow: View {
 
     @State private var selection: SidebarSelection?
     @State private var editing: EditTarget?
+    @State private var onboarding: OnboardingModel
 
     struct EditTarget: Identifiable {
         let id = UUID()
@@ -28,6 +29,7 @@ public struct MainWindow: View {
     public init(model: AppModel, settings: SettingsModel) {
         self.model = model
         self.settings = settings
+        _onboarding = State(initialValue: OnboardingModel(app: model, settings: settings, memoryGB: settings.memoryGB))
     }
 
     private func hasUnread(_ file: RecipeFile) -> Bool {
@@ -37,6 +39,18 @@ public struct MainWindow: View {
     }
 
     public var body: some View {
+        if !model.started {
+            ProgressView().frame(minWidth: 760, minHeight: 480)
+        } else if !model.settings.onboardingDone {
+            OnboardingView(onboarding: onboarding, onFinished: {
+                Task { await model.requestNotificationPermission() }
+            })
+        } else {
+            window
+        }
+    }
+
+    @ViewBuilder private var window: some View {
         NavigationSplitView {
             List(selection: $selection) {
                 Section("Recipes") {

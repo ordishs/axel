@@ -28,11 +28,17 @@ public struct ModelFactory: Sendable {
 
     let paths: AxelPaths
     let secrets: SecretStore
+    let memoryGB: Int
     let cache = Cache()
 
-    public init(paths: AxelPaths, secrets: SecretStore) {
+    public static var physicalMemoryGB: Int {
+        Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)
+    }
+
+    public init(paths: AxelPaths, secrets: SecretStore, memoryGB: Int = ModelFactory.physicalMemoryGB) {
         self.paths = paths
         self.secrets = secrets
+        self.memoryGB = memoryGB
     }
 
     public static var scanner: ModelFolderScanner {
@@ -50,7 +56,7 @@ public struct ModelFactory: Sendable {
         case .builtIn(let folder?):
             return cache.model(folder: URL(fileURLWithPath: folder, isDirectory: true), idleUnloadSeconds: settings.idleUnloadSeconds)
         case .builtIn(nil):
-            guard let found = await models(settings).first(where: { $0.support == .tested }) else {
+            guard let found = ModelCatalog.preferred(await models(settings), memoryGB: memoryGB) else {
                 throw ModelError.noModel
             }
 

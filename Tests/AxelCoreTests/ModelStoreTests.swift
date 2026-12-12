@@ -3,6 +3,27 @@ import AxelTestSupport
 import XCTest
 
 final class ModelCatalogTests: XCTestCase {
+    private func found(_ name: String, _ support: ModelSupport) -> FoundModel {
+        FoundModel(id: name, url: URL(fileURLWithPath: "/m/\(name)"), name: name, modelType: "qwen3_5", sizeBytes: 1, support: support, writable: true)
+    }
+
+    func testPreferredModelFollowsMemoryAndIgnoresUntestedModels() {
+        let models = [
+            found("Aardvark-Untested", .notTested),
+            found("Broken", .notSupported(reason: "x")),
+            found("Qwen3.5-9B-MLX-4bit", .tested),
+            found("Qwen3.6-35B-A3B-4bit", .tested),
+        ]
+
+        XCTAssertEqual(ModelCatalog.preferred(models, memoryGB: 16)?.name, "Qwen3.5-9B-MLX-4bit")
+        XCTAssertEqual(ModelCatalog.preferred(models, memoryGB: 32)?.name, "Qwen3.5-9B-MLX-4bit")
+        XCTAssertEqual(ModelCatalog.preferred(models, memoryGB: 128)?.name, "Qwen3.6-35B-A3B-4bit")
+        XCTAssertEqual(ModelCatalog.preferred(models, memoryGB: 8)?.name, "Qwen3.5-9B-MLX-4bit")
+        XCTAssertEqual(ModelCatalog.preferred([models[3]], memoryGB: 16)?.name, "Qwen3.6-35B-A3B-4bit")
+        XCTAssertNil(ModelCatalog.preferred([models[0], models[1]], memoryGB: 128))
+        XCTAssertNil(ModelCatalog.preferred([], memoryGB: 128))
+    }
+
     func testRecommendedByMemory() {
         XCTAssertNil(ModelCatalog.recommended(memoryGB: 8))
         XCTAssertNil(ModelCatalog.recommended(memoryGB: 15))

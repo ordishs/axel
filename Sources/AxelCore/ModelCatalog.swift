@@ -42,6 +42,18 @@ public enum ModelCatalog {
         entries.filter { $0.minMemoryGB <= memoryGB }.max { $0.minMemoryGB < $1.minMemoryGB }
     }
 
+    public static func preferred(_ models: [FoundModel], memoryGB: Int) -> FoundModel? {
+        let known = models.compactMap { model -> (model: FoundModel, entry: CatalogEntry)? in
+            guard model.support == .tested, let entry = entries.first(where: { $0.folderName == model.name }) else { return nil }
+
+            return (model, entry)
+        }
+
+        let fits = known.filter { $0.entry.minMemoryGB <= memoryGB }
+
+        return fits.max { $0.entry.minMemoryGB < $1.entry.minMemoryGB }?.model ?? known.min { $0.entry.minMemoryGB < $1.entry.minMemoryGB }?.model
+    }
+
     public static func profile(forFolderName name: String) -> ModelProfile? {
         entries.first { $0.folderName == name }?.profile
     }

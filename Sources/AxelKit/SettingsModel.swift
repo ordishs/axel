@@ -138,7 +138,7 @@ final class ProgressBox: @unchecked Sendable {
             return models.first { $0.url.path == folder }?.id
         }
 
-        return models.first { $0.support == .tested }?.id
+        return ModelCatalog.preferred(models, memoryGB: memoryGB)?.id
     }
 
     public var usesExternal: Bool {
