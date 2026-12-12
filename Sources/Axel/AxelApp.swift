@@ -23,7 +23,28 @@ enum LaunchArguments {
     }
 }
 
+@MainActor
+enum Composition {
+    static let model: AppModel = {
+        let paths = LaunchArguments.paths
+        let factory = ModelFactory(paths: paths, secrets: KeychainStore())
+        let notifier = UserNotifier(onOpen: { id in
+            Task { @MainActor in
+                Composition.model.requestOpen(resultID: id)
+            }
+        })
+
+        return AppModel(paths: paths, data: SwitchedData(settings: SettingsStore(paths: paths)), modelFor: { try await factory.make($0) }, notifier: notifier, loginItem: LoginItem())
+    }()
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { @MainActor in
+            await Composition.model.start()
+        }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
@@ -31,26 +52,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct AxelApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @Environment(\.openWindow) private var openWindow
-
-    private let paths = LaunchArguments.paths
 
     var body: some Scene {
         Window("Axel", id: "main") {
             MainWindow()
         }
 
-        MenuBarExtra("Axel", systemImage: "a.circle") {
-            Button("Open Axel") {
-                openWindow(id: "main")
-                NSApplication.shared.activate(ignoringOtherApps: true)
-            }
-
-            Divider()
-
-            Button("Quit Axel") {
-                NSApplication.shared.terminate(nil)
-            }
+        MenuBarExtra {
+            MenuBarContent(model: Composition.model)
+        } label: {
+            MenuBarLabel(model: Composition.model)
         }
     }
 }
