@@ -1,5 +1,6 @@
 import AppKit
 import AxelCore
+import AxelData
 import AxelKit
 import SwiftUI
 
@@ -36,6 +37,15 @@ enum Composition {
 
         return AppModel(paths: paths, data: SwitchedData(settings: SettingsStore(paths: paths)), modelFor: { try await factory.make($0) }, notifier: notifier, loginItem: LoginItem())
     }()
+
+    static let settings = SettingsModel(
+        app: model,
+        secrets: KeychainStore(),
+        scanner: ModelFactory.scanner,
+        downloader: ModelDownloader(),
+        permissions: { PermissionChecker(enabled: $0) },
+        memoryGB: Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)
+    )
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -55,7 +65,7 @@ struct AxelApp: App {
 
     var body: some Scene {
         Window("Axel", id: "main") {
-            MainWindow(model: Composition.model)
+            MainWindow(model: Composition.model, settings: Composition.settings)
         }
 
         MenuBarExtra {

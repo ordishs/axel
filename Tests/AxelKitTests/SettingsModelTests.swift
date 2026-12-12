@@ -1,0 +1,325 @@
+import AxelCore
+import AxelData
+import AxelKit
+import AxelTestSupport
+import XCTest
+
+enum ModelFixture {
+    static let repo = "mlx-community/Qwen3.5-9B-MLX-4bit"
+
+    static let files: [String: Data] = [
+        "config.json": Data("{\"model_type\": \"qwen3_5\"}".utf8),
+        "model.safetensors": Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 13) }),
+        "tokenizer.json": Data(repeating: 7, count: 3000),
+    ]
+
+    static var totalBytes: Int64 {
+        Int64(files.values.reduce(0) { $0 + $1.count })
+    }
+
+    static func server(failFile: String? = nil) throws -> LocalHTTPServer {
+        try LocalHTTPServer { request in
+            if request.path == "/api/models/\(repo)/tree/main?recursive=true" {
+                return .json("[" + files.keys.sorted().map { "{\"type\":\"file\",\"path\":\"\($0)\",\"size\":\(files[$0]!.count)}" }.joined(separator: ",") + "]")
+            }
+
+            let prefix = "/\(repo)/resolve/main/"
+
+            guard request.path.hasPrefix(prefix), let data = files[String(request.path.dropFirst(prefix.count))] else {
+                return .json("{\"error\":\"Repository not found\"}", status: 404)
+            }
+
+            if String(request.path.dropFirst(prefix.count)) == failFile {
+                return LocalHTTPServer.Response(status: 200, body: data, truncateAfterBytes: 1000)
+            }
+
+            return LocalHTTPServer.Response(status: 200, body: data)
+        }
+    }
+
+    static func folder(in parent: URL, name: String, type: String) throws -> URL {
+        let folder = parent.appendingPathComponent(name)
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{\"model_type\": \"\(type)\"}".utf8).write(to: folder.appendingPathComponent("config.json"))
+        try Data(repeating: 1, count: 2048).write(to: folder.appendingPathComponent("model.safetensors"))
+
+        return folder
+    }
+}
+
+@MainActor
+final class SettingsModelTests: XCTestCase {
+    private struct Parts {
+        var settings: SettingsModel
+        var app: AppModel
+        var paths: AxelPaths
+        var secrets: MemorySecrets
+        var login: FakeLoginItem
+    }
+
+    private func make(server: LocalHTTPServer? = nil, memoryGB: Int = 16, external: ExternalConfig? = nil) async throws -> Parts {
+        let paths = AxelPaths(root: TestFolders.make())
+        let secrets = MemorySecrets()
+        let login = FakeLoginItem()
+        let app = AppModel(paths: paths, data: FakeData(), modelFor: { _ in throw ModelError.noModel }, notifier: RecordingNotifier(), loginItem: login, clock: TestClock(now: Date(timeIntervalSince1970: 1_797_000_000)))
+
+        await app.start()
+
+        if let external {
+            try app.update { $0.model = .external(external) }
+        }
+
+        let probes = PermissionProbes(fileReadable: { _ in false }, calendars: { .granted }, reminders: { .notAsked }, contacts: { .denied })
+        let settings = SettingsModel(
+            app: app,
+            secrets: secrets,
+            scanner: ModelFolderScanner(supportsType: { $0 == "qwen3_5" }),
+            downloader: ModelDownloader(baseURL: server?.baseURL ?? URL(string: "http://127.0.0.1:1")!),
+            permissions: { PermissionChecker(enabled: $0, probes: probes) },
+            memoryGB: memoryGB
+        )
+
+        await settings.refresh()
+
+        return Parts(settings: settings, app: app, paths: paths, secrets: secrets, login: login)
+    }
+
+    func testTurningASourceOffPersistsAndUpdatesPermissions() async throws {
+        let parts = try await make()
+
+        XCTAssertEqual(parts.settings.permissionItems.map(\.permission), [.fullDiskAccess, .calendars, .reminders])
+        XCTAssertEqual(parts.settings.permissionItems.map(\.state), [.denied, .granted, .notAsked])
+
+        parts.settings.setSource(.reminders, on: false)
+        parts.settings.setSource(.whatsapp, on: true)
+        parts.settings.setSource(.contacts, on: true)
+
+        XCTAssertEqual(parts.settings.permissionItems.map(\.permission), [.fullDiskAccess, .calendars, .contacts])
+        XCTAssertEqual(parts.settings.permissionItems[0].neededBy, [.mail, .messages, .whatsapp])
+
+        let saved = SettingsStore(paths: parts.paths).load()
+
+        XCTAssertEqual(saved.enabledSources, [.mail, .calendar, .messages, .whatsapp])
+        XCTAssertTrue(saved.contactNames)
+    }
+
+    func testAddFolderListsItsModelsAndRemoveFolderKeepsFilesOnDisk() async throws {
+        let parts = try await make()
+        let outside = TestFolders.make()
+        let folder = try ModelFixture.folder(in: outside.appendingPathComponent("org"), name: "Some-Model", type: "qwen3_5")
+
+        XCTAssertEqual(parts.settings.models, [])
+
+        parts.settings.addFolder(outside)
+        parts.settings.addFolder(outside)
+        await parts.settings.refresh()
+
+        XCTAssertEqual(parts.app.settings.modelFolders, [outside.path])
+        XCTAssertEqual(parts.settings.models.map(\.name), ["Some-Model"])
+        XCTAssertEqual(parts.settings.models.first?.support, .notTested)
+        XCTAssertEqual(parts.settings.models.first?.writable, false)
+
+        parts.settings.removeFolder(outside.path)
+        await parts.settings.refresh()
+
+        XCTAssertEqual(parts.app.settings.modelFolders, [])
+        XCTAssertEqual(parts.settings.models, [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("model.safetensors").path))
+    }
+
+    func testChooseBuiltInPersistsFolder() async throws {
+        let parts = try await make(external: ExternalConfig(address: "http://127.0.0.1:9/v1", model: "m"))
+        let folder = try ModelFixture.folder(in: parts.paths.models, name: "Qwen3.5-9B-MLX-4bit", type: "qwen3_5")
+
+        await parts.settings.refresh()
+
+        XCTAssertEqual(parts.settings.models.first?.support, .tested)
+
+        parts.settings.chooseBuiltIn(parts.settings.models[0])
+
+        XCTAssertEqual(SettingsStore(paths: parts.paths).load().model, .builtIn(folder: folder.path))
+        XCTAssertEqual(parts.settings.chosenModelID, parts.settings.models[0].id)
+    }
+
+    func testNotSupportedModelCannotBeChosen() async throws {
+        let parts = try await make()
+
+        _ = try ModelFixture.folder(in: parts.paths.models, name: "Inkling-2-Mini", type: "inkling")
+        await parts.settings.refresh()
+
+        guard case .notSupported = parts.settings.models.first?.support else {
+            return XCTFail("\(parts.settings.models)")
+        }
+
+        parts.settings.chooseBuiltIn(parts.settings.models[0])
+
+        XCTAssertEqual(parts.app.settings.model, .builtIn(folder: nil))
+    }
+
+    func testSaveExternalLoopbackNeedsNoConfirmation() async throws {
+        let parts = try await make()
+
+        parts.settings.pendingExternal = ExternalConfig(address: "http://127.0.0.1:8123/v1", model: "Inkling", contextTokens: 50000)
+
+        XCTAssertFalse(parts.settings.needsRemoteConfirmation)
+
+        try parts.settings.saveExternal(confirmedRemote: false)
+
+        XCTAssertEqual(parts.app.settings.model, .external(ExternalConfig(address: "http://127.0.0.1:8123/v1", model: "Inkling", contextTokens: 50000)))
+        XCTAssertEqual(parts.app.privacy, .local)
+    }
+
+    func testSaveExternalRemoteThrowsWithoutConfirmation() async throws {
+        let parts = try await make()
+
+        parts.settings.pendingExternal = ExternalConfig(address: "https://llm.example.org/v1", model: "m")
+        parts.settings.pendingKey = "key-1"
+
+        XCTAssertTrue(parts.settings.needsRemoteConfirmation)
+        XCTAssertThrowsError(try parts.settings.saveExternal(confirmedRemote: false)) { error in
+            XCTAssertEqual(error as? SettingsError, .needsConfirmation(host: "llm.example.org"))
+        }
+        XCTAssertEqual(parts.app.settings.model, .builtIn(folder: nil))
+        XCTAssertEqual(parts.app.privacy, .local)
+        XCTAssertNil(parts.secrets.values["external-key"])
+    }
+
+    func testSaveExternalRemoteWithConfirmationSetsPrivacyRemote() async throws {
+        let parts = try await make()
+
+        parts.settings.pendingExternal = ExternalConfig(address: "https://llm.example.org/v1", model: "m")
+        try parts.settings.saveExternal(confirmedRemote: true)
+
+        XCTAssertEqual(parts.app.privacy, .remote(host: "llm.example.org"))
+
+        parts.settings.useBuiltIn()
+
+        XCTAssertEqual(parts.app.privacy, .local)
+        XCTAssertEqual(parts.app.settings.model, .builtIn(folder: nil))
+    }
+
+    func testSaveExternalRefusesAnAddressWithNoHost() async throws {
+        let parts = try await make()
+
+        parts.settings.pendingExternal = ExternalConfig(address: "not an address", model: "m")
+
+        XCTAssertThrowsError(try parts.settings.saveExternal(confirmedRemote: true)) { error in
+            XCTAssertEqual(error as? SettingsError, .invalidAddress)
+        }
+        XCTAssertEqual(parts.app.settings.model, .builtIn(folder: nil))
+    }
+
+    func testKeyIsInSecretStoreAndNotInSettingsFile() async throws {
+        let parts = try await make()
+
+        parts.settings.pendingExternal = ExternalConfig(address: "http://localhost:8123/v1", model: "m")
+        parts.settings.pendingKey = "sk-test-secret-123"
+        try parts.settings.saveExternal(confirmedRemote: false)
+
+        XCTAssertEqual(parts.secrets.values["external-key"], "sk-test-secret-123")
+
+        let bytes = try String(contentsOf: parts.paths.settingsFile, encoding: .utf8)
+
+        XCTAssertFalse(bytes.contains("sk-test-secret-123"))
+        XCTAssertTrue(bytes.contains("localhost:8123"))
+
+        parts.settings.pendingKey = ""
+        try parts.settings.saveExternal(confirmedRemote: false)
+
+        XCTAssertNil(parts.secrets.values["external-key"])
+    }
+
+    func testTestExternalShowsReplyOrError() async throws {
+        let server = try LocalHTTPServer { _ in .json(#"{"choices":[{"message":{"content":"ready"}}]}"#) }
+
+        defer { server.stop() }
+
+        let parts = try await make()
+
+        parts.settings.pendingExternal = ExternalConfig(address: server.baseURL.absoluteString + "/v1", model: "m")
+        parts.settings.pendingKey = "key-9"
+        await parts.settings.testExternal()
+
+        XCTAssertEqual(parts.settings.testResult, "The model answered: ready")
+        XCTAssertEqual(server.requests.first?.header("Authorization"), "Bearer key-9")
+        XCTAssertEqual(parts.app.settings.model, .builtIn(folder: nil))
+
+        parts.settings.pendingExternal = ExternalConfig(address: "http://127.0.0.1:1/v1", model: "m")
+        await parts.settings.testExternal()
+
+        XCTAssertEqual(parts.settings.testResult, "Axel cannot reach the model server at 127.0.0.1.")
+    }
+
+    func testDownloadRecommendedReportsProgressAndListsTheModel() async throws {
+        let server = try ModelFixture.server()
+
+        defer { server.stop() }
+
+        let parts = try await make(server: server)
+
+        XCTAssertEqual(parts.settings.recommended?.repo, ModelFixture.repo)
+        XCTAssertFalse(parts.settings.recommendedIsInstalled)
+
+        await parts.settings.downloadRecommended()
+
+        XCTAssertNil(parts.settings.downloadError)
+        XCTAssertFalse(parts.settings.downloading)
+        XCTAssertEqual(parts.settings.download, DownloadProgress(doneBytes: ModelFixture.totalBytes, totalBytes: ModelFixture.totalBytes))
+        XCTAssertEqual(parts.settings.models.map(\.name), ["Qwen3.5-9B-MLX-4bit"])
+        XCTAssertEqual(parts.settings.models.first?.support, .tested)
+        XCTAssertEqual(parts.settings.models.first?.writable, true)
+        XCTAssertTrue(parts.settings.recommendedIsInstalled)
+        XCTAssertEqual(try Data(contentsOf: parts.paths.models.appendingPathComponent("Qwen3.5-9B-MLX-4bit/model.safetensors")), ModelFixture.files["model.safetensors"])
+    }
+
+    func testDownloadFailureSetsMessageAndKeepsPartialFiles() async throws {
+        let server = try ModelFixture.server(failFile: "model.safetensors")
+
+        defer { server.stop() }
+
+        let parts = try await make(server: server)
+
+        await parts.settings.downloadRecommended()
+
+        XCTAssertEqual(parts.settings.downloadError?.hasPrefix("The download stopped:"), true, parts.settings.downloadError ?? "nil")
+        XCTAssertFalse(parts.settings.downloading)
+        XCTAssertEqual(parts.settings.models, [])
+
+        let partial = parts.paths.models.appendingPathComponent("Qwen3.5-9B-MLX-4bit/model.safetensors.partial")
+
+        let kept = try Data(contentsOf: partial)
+
+        XCTAssertLessThanOrEqual(kept.count, 1000)
+        XCTAssertEqual(kept, ModelFixture.files["model.safetensors"]!.prefix(kept.count))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: parts.paths.models.appendingPathComponent("Qwen3.5-9B-MLX-4bit/model.safetensors").path))
+    }
+
+    func testNoRecommendedModelBelow16GB() async throws {
+        let parts = try await make(memoryGB: 8)
+
+        XCTAssertNil(parts.settings.recommended)
+
+        await parts.settings.downloadRecommended()
+
+        XCTAssertEqual(parts.settings.downloadError, "This Mac has less than 16 GB of memory. Axel needs 16 GB to run a model on this Mac.")
+    }
+
+    func testRetentionAndLoginItem() async throws {
+        let parts = try await make()
+
+        parts.settings.setRetention(days: 7)
+        parts.settings.setLoginItem(true)
+
+        XCTAssertEqual(SettingsStore(paths: parts.paths).load().retentionDays, 7)
+        XCTAssertTrue(parts.login.isEnabled)
+        XCTAssertTrue(parts.settings.loginItemEnabled)
+    }
+
+    func testPendingExternalStartsFromTheSavedSetting() async throws {
+        let saved = ExternalConfig(address: "http://127.0.0.1:8123/v1", model: "Inkling", contextTokens: 64000)
+        let parts = try await make(external: saved)
+
+        XCTAssertEqual(parts.settings.pendingExternal, saved)
+    }
+}

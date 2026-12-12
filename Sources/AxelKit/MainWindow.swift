@@ -5,10 +5,12 @@ import SwiftUI
 public enum SidebarSelection: Hashable {
     case recipe(String)
     case results
+    case settings
 }
 
 public struct MainWindow: View {
     let model: AppModel
+    let settings: SettingsModel
 
     @State private var selection: SidebarSelection?
     @State private var editing: EditTarget?
@@ -23,8 +25,9 @@ public struct MainWindow: View {
         editing = EditTarget(recipeID: file?.id, form: RecipeFormModel(recipe: file?.recipe, enabled: model.settings.enabledSources))
     }
 
-    public init(model: AppModel) {
+    public init(model: AppModel, settings: SettingsModel) {
         self.model = model
+        self.settings = settings
     }
 
     private func hasUnread(_ file: RecipeFile) -> Bool {
@@ -67,6 +70,9 @@ public struct MainWindow: View {
                     Label("Results", systemImage: "tray.full")
                         .badge(model.unreadCount)
                         .tag(SidebarSelection.results)
+
+                    Label("Settings", systemImage: "gearshape")
+                        .tag(SidebarSelection.settings)
                 }
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 220)
@@ -80,6 +86,8 @@ public struct MainWindow: View {
                 }
             case .results:
                 ResultsView(model: model)
+            case .settings:
+                SettingsView(settings: settings)
             case nil:
                 ContentUnavailableView("Choose a recipe", systemImage: "list.bullet.rectangle")
             }
