@@ -32,5 +32,6 @@ final class ReplyCleanerTests: XCTestCase {
         XCTAssertEqual(ModelError.unreachable("10.0.0.5").userMessage, "Axel cannot reach the model server at 10.0.0.5.")
         XCTAssertEqual(ModelError.server("bad key").userMessage, "The model server reported: bad key")
         XCTAssertEqual(ModelError.emptyReply.userMessage, "The model returned no text.")
+        XCTAssertEqual(ModelError.loadFailed("the weights file is damaged").userMessage, "Axel cannot run the model: the weights file is damaged")
     }
 }

@@ -29,6 +29,7 @@ public enum ModelError: Error, Equatable, Sendable {
     case unreachable(String)
     case server(String)
     case emptyReply
+    case loadFailed(String)
 
     public var userMessage: String {
         switch self {
@@ -38,6 +39,7 @@ public enum ModelError: Error, Equatable, Sendable {
         case .unreachable(let host): return "Axel cannot reach the model server at \(host)."
         case .server(let message): return "The model server reported: \(message)"
         case .emptyReply: return "The model returned no text."
+        case .loadFailed(let reason): return "Axel cannot run the model: \(reason)"
         }
     }
 }
