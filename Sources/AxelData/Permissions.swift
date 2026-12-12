@@ -107,7 +107,10 @@ public enum RunTimeAccess {
 }
 
 public struct PermissionChecker: Sendable {
-    public static let protectedFile = NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db"
+    public static let protectedFiles = [
+        "/Library/Application Support/com.apple.TCC/TCC.db",
+        NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db",
+    ]
 
     public let enabled: Set<Source>
     public let probes: PermissionProbes
@@ -119,7 +122,7 @@ public struct PermissionChecker: Sendable {
 
     public func state(of permission: Permission) -> PermissionState {
         switch permission {
-        case .fullDiskAccess: return probes.fileReadable(Self.protectedFile) ? .granted : .denied
+        case .fullDiskAccess: return Self.protectedFiles.contains(where: probes.fileReadable) ? .granted : .denied
         case .calendars: return probes.calendars()
         case .reminders: return probes.reminders()
         case .contacts: return probes.contacts()

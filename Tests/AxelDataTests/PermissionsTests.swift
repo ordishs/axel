@@ -37,16 +37,31 @@ final class PermissionsTests: XCTestCase {
         XCTAssertEqual(items.map(\.state), [.denied, .denied, .notAsked, .granted])
     }
 
-    func testFullDiskAccessProbeReadsAProtectedFileInTheHomeFolder() {
+    func testFullDiskAccessProbesTheSystemFileThatEachMacHas() {
+        XCTAssertTrue(PermissionChecker.protectedFiles.contains("/Library/Application Support/com.apple.TCC/TCC.db"))
+        XCTAssertTrue(PermissionChecker.protectedFiles.contains(NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db"))
+    }
+
+    func testFullDiskAccessIsGrantedWhenOneProtectedFileOpens() {
+        for readable in PermissionChecker.protectedFiles {
+            var custom = probes()
+
+            custom.fileReadable = { $0 == readable }
+
+            XCTAssertEqual(PermissionChecker(enabled: [.mail], probes: custom).state(of: .fullDiskAccess), .granted, readable)
+        }
+    }
+
+    func testFullDiskAccessIsDeniedWhenNoProtectedFileOpens() {
         final class Seen: @unchecked Sendable { var paths: [String] = [] }
 
         let seen = Seen()
         var custom = probes()
 
-        custom.fileReadable = { seen.paths.append($0); return true }
-        _ = PermissionChecker(enabled: [.mail], probes: custom).check()
+        custom.fileReadable = { seen.paths.append($0); return false }
 
-        XCTAssertEqual(seen.paths, [NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db"])
+        XCTAssertEqual(PermissionChecker(enabled: [.mail], probes: custom).state(of: .fullDiskAccess), .denied)
+        XCTAssertEqual(seen.paths, PermissionChecker.protectedFiles)
     }
 
     func testRequestOfFullDiskAccessReturnsThePresentState() async {
