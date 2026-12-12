@@ -416,7 +416,7 @@ The Axel app ran the starter recipe on real data on the same Mac. Calendars and 
 
 | Check | Result |
 |---|---|
-| Test suite | 255 tests, 0 failures, 0 skipped |
+| Test suite | 262 tests, 0 failures, 0 skipped |
 | Run time | 6.5 to 11.3 s in 3 runs |
 | Memory of the Axel process | 8.0 GB peak, 6.2 GB after the run with the model loaded |
 | Items read | 60 mail (the limit; 94 in 2 days), 57 after the filter, 15 messages (15 in the Messages database) |
@@ -433,7 +433,7 @@ Quality notes from these runs:
 
 - A message thread with no open question was listed as an action.
 - One marketing mail was listed as an action.
-- When a source cannot be read, the model writes "No calendar events" under the heading. The problem line at the top of the result gives the true cause.
+- When a source could not be read, the model wrote "No calendar events" under the heading. Axel now tells the model that the source is not available, and a new run left the heading empty. The problem line at the top of the result gives the cause.
 
 Not tested: Calendar and Reminders data in the app (no permission on the test build), a wake from sleep past a scheduled time on the real Mac (the scheduler tests cover it), and a run with Wi-Fi off.
 
