@@ -1,9 +1,10 @@
 import AxelCore
+import AxelTestSupport
 import XCTest
 
 final class PathsTests: XCTestCase {
     func testEnsureCreatesPrivateFolders() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestFolders.make().appendingPathComponent("support")
         let paths = AxelPaths(root: root)
 
         try paths.ensure()
