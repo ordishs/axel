@@ -50,9 +50,6 @@ struct SourcesSection: View {
 struct ModelSection: View {
     let settings: SettingsModel
 
-    @State private var confirmHost: String?
-    @State private var saveError: String?
-
     func supportText(_ support: ModelSupport) -> String {
         switch support {
         case .tested: return "Tested"
@@ -76,26 +73,13 @@ struct ModelSection: View {
         }
     }
 
-    func save(confirmed: Bool) {
-        saveError = nil
-
-        do {
-            try settings.saveExternal(confirmedRemote: confirmed)
-        } catch SettingsError.needsConfirmation(let host) {
-            confirmHost = host
-        } catch {
-            saveError = (error as? SettingsError)?.message ?? (error as? SecretStoreError)?.message ?? error.localizedDescription
-        }
-    }
-
     var body: some View {
         @Bindable var settings = settings
 
         Section("Model") {
             Picker("Axel uses", selection: Binding(get: { settings.usesExternal }, set: { external in
                 if external {
-                    settings.loadSavedExternal()
-                    save(confirmed: false)
+                    settings.requestSaveExternal(confirmed: false)
                 } else {
                     settings.useBuiltIn()
                 }
@@ -186,46 +170,59 @@ struct ModelSection: View {
         }
 
         Section("External model server") {
-            TextField("Address", text: $settings.pendingExternal.address, prompt: Text("http://127.0.0.1:8000/v1"))
-            TextField("Model name", text: $settings.pendingExternal.model)
-            SecureField("Key (optional)", text: $settings.pendingKey)
-            TextField("Context size (tokens)", value: $settings.pendingExternal.contextTokens, format: .number.grouping(.never))
+            ExternalServerForm(settings: settings)
+        }
+    }
+}
 
-            if settings.needsRemoteConfirmation, case .remote(let host) = settings.pendingPrivacy {
-                Label("This address is on another machine. Your data goes to \(host).", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+public struct ExternalServerForm: View {
+    let settings: SettingsModel
+
+    public init(settings: SettingsModel) {
+        self.settings = settings
+    }
+
+    public var body: some View {
+        @Bindable var settings = settings
+
+        TextField("Address", text: $settings.pendingExternal.address, prompt: Text("http://127.0.0.1:8000/v1"))
+        TextField("Model name", text: $settings.pendingExternal.model)
+        SecureField("Key (optional)", text: $settings.pendingKey)
+        TextField("Context size (tokens)", value: $settings.pendingExternal.contextTokens, format: .number.grouping(.never))
+
+        if settings.needsRemoteConfirmation, case .remote(let host) = settings.pendingPrivacy {
+            Label("This address is on another machine. Your data goes to \(host).", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
+
+        HStack {
+            Button(settings.testing ? "Testing…" : "Test") {
+                Task { await settings.testExternal() }
+            }
+            .disabled(settings.testing)
+
+            Button("Save and use") {
+                settings.requestSaveExternal(confirmed: false)
             }
 
-            HStack {
-                Button(settings.testing ? "Testing…" : "Test") {
-                    Task { await settings.testExternal() }
-                }
-                .disabled(settings.testing)
-
-                Button("Save and use") {
-                    save(confirmed: false)
-                }
-
-                if let result = settings.testResult {
-                    Text(result).font(.callout).textSelection(.enabled)
-                }
-            }
-
-            if let saveError {
-                Label(saveError, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+            if let result = settings.testResult {
+                Text(result).font(.callout).textSelection(.enabled)
             }
         }
-        .confirmationDialog("Send your data to \(confirmHost ?? "")?", isPresented: Binding(get: { confirmHost != nil }, set: { if !$0 { confirmHost = nil } })) {
-            Button("Send data to \(confirmHost ?? "")", role: .destructive) {
-                confirmHost = nil
-                save(confirmed: true)
+        .confirmationDialog("Send your data to \(settings.confirmHost ?? "")?", isPresented: Binding(get: { settings.confirmHost != nil }, set: { if !$0 { settings.confirmHost = nil } })) {
+            Button("Send data to \(settings.confirmHost ?? "")", role: .destructive) {
+                settings.requestSaveExternal(confirmed: true)
             }
 
             Button("Cancel", role: .cancel) {
-                confirmHost = nil
+                settings.confirmHost = nil
             }
         } message: {
-            Text(SettingsError.needsConfirmation(host: confirmHost ?? "").message)
+            Text(SettingsError.needsConfirmation(host: settings.confirmHost ?? "").message)
+        }
+
+        if let error = settings.externalError {
+            Label(error, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
         }
     }
 }

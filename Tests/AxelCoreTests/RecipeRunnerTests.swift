@@ -106,10 +106,45 @@ final class RecipeRunnerTests: XCTestCase {
         XCTAssertEqual(outcome.state, .completedWithProblems)
         XCTAssertEqual(outcome.problems, ["Could not read Mail: database is locked"])
         XCTAssertEqual(outcome.text, "Could not read Mail: database is locked\n\nTODAY'S CALENDAR\nDentist")
-        XCTAssertTrue(user.contains("MAIL (0 items)"))
+        XCTAssertTrue(user.contains("MAIL (not available: Axel could not read this source. Do not say that it has no items.)"), user)
+        XCTAssertFalse(user.contains("MAIL (0 items)"))
         XCTAssertTrue(user.contains("CALENDAR (1 items)"))
         XCTAssertTrue(user.contains("IMESSAGE (1 items)"))
         XCTAssertEqual(outcome.steps[0].problem, "Could not read Mail: database is locked")
+    }
+
+    func testFailedReadStaysNotAvailableAfterAShapeStep() async throws {
+        let model = ScriptedModel(replies: [.success("ok")])
+        let data = data()
+
+        data.errors[.mail] = .permissionMissing(.fullDiskAccess)
+
+        let recipe = Recipe(name: "R", trigger: .manual, steps: [
+            .read(.mailList(sinceDays: 2, limit: 60, unreadOnly: false, previewChars: 400), as: "mail"),
+            .shape(.filter([Condition(field: "subject", test: .notStartsWith("Daily digest"))]), from: "mail", as: "mail"),
+            .shape(.limit(5), from: "mail", as: "short"),
+            .read(.calendarEvents(.today), as: "calendar"),
+            .ask(text: "x", with: ["short", "calendar"], as: "out"),
+            .show("out"),
+        ])
+
+        _ = await run(data, model, recipe)
+
+        let user = try XCTUnwrap(model.calls.first).user
+
+        XCTAssertTrue(user.contains("MAIL (not available: Axel could not read this source. Do not say that it has no items.)"), user)
+        XCTAssertFalse(user.contains("MAIL (0 items)"))
+        XCTAssertTrue(user.contains("CALENDAR (1 items)"))
+    }
+
+    func testAnEmptySourceThatWasReadSaysZeroItems() async throws {
+        let model = ScriptedModel(replies: [.success("ok")])
+        let data = data()
+
+        data.eventItems = []
+        _ = await run(data, model)
+
+        XCTAssertTrue(try XCTUnwrap(model.calls.first).user.contains("CALENDAR (0 items)"))
     }
 
     func testPermissionMissingNamesThePermission() async {

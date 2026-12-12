@@ -37,6 +37,8 @@ final class ProgressBox: @unchecked Sendable {
     public var pendingExternal: ExternalConfig
     public var pendingKey: String
     public var lastError: String?
+    public var confirmHost: String?
+    public var externalError: String?
 
     @ObservationIgnored public let app: AppModel
     @ObservationIgnored private let secrets: SecretStore
@@ -187,6 +189,19 @@ final class ProgressBox: @unchecked Sendable {
         try app.update { $0.model = .external(config) }
 
         pendingExternal = config
+    }
+
+    public func requestSaveExternal(confirmed: Bool) {
+        externalError = nil
+        confirmHost = nil
+
+        do {
+            try saveExternal(confirmedRemote: confirmed)
+        } catch SettingsError.needsConfirmation(let host) {
+            confirmHost = host
+        } catch {
+            externalError = (error as? SettingsError)?.message ?? (error as? SecretStoreError)?.message ?? error.localizedDescription
+        }
     }
 
     public func testExternal() async {

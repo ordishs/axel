@@ -237,6 +237,18 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(parts.app.results.map(\.outcome.recipeName), ["New"])
     }
 
+    func testOldResultsArePurgedAfterEachRunNotOnlyAtStart() async throws {
+        let parts = make()
+
+        await parts.app.start()
+        _ = try ResultStore(paths: parts.paths).save(RunOutcome(recipeName: "Old", started: now.addingTimeInterval(-40 * 86400), seconds: 1, state: .completed, text: "old", modelName: "m"))
+        _ = try ResultStore(paths: parts.paths).save(RunOutcome(recipeName: "Recent", started: now.addingTimeInterval(-29 * 86400), seconds: 1, state: .completed, text: "recent", modelName: "m"))
+        await parts.app.runNow("daily-digest")
+
+        XCTAssertEqual(parts.app.results.map(\.outcome.recipeName), ["Daily digest", "Recent"])
+        XCTAssertEqual(try ResultStore(paths: parts.paths).all().count, 2)
+    }
+
     func testReloadSeesAFileMadeByHand() async throws {
         let parts = make()
 

@@ -67,9 +67,11 @@ public enum DatasetKind: String, Sendable, CaseIterable {
 public struct Dataset: Equatable, Sendable {
     public var kind: DatasetKind
     public var items: [Item]
+    public var unavailable: Bool
 
-    public init(kind: DatasetKind, items: [Item]) {
+    public init(kind: DatasetKind, items: [Item], unavailable: Bool = false) {
         self.kind = kind
         self.items = items
+        self.unavailable = unavailable
     }
 }

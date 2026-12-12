@@ -98,6 +98,10 @@ public enum TextBlocks {
     }
 
     public static func block(_ dataset: Dataset, timeZone: TimeZone) -> String {
-        (["\(dataset.kind.heading) (\(dataset.items.count) items)"] + dataset.items.map { line($0, dataset.kind, timeZone) }).joined(separator: "\n")
+        if dataset.unavailable {
+            return "\(dataset.kind.heading) (not available: Axel could not read this source. Do not say that it has no items.)"
+        }
+
+        return (["\(dataset.kind.heading) (\(dataset.items.count) items)"] + dataset.items.map { line($0, dataset.kind, timeZone) }).joined(separator: "\n")
     }
 }

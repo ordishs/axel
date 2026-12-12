@@ -199,6 +199,36 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(parts.app.settings.model, .builtIn(folder: nil))
     }
 
+    func testRequestSaveExternalAsksForConfirmationThenSaves() async throws {
+        let parts = try await make()
+
+        parts.settings.pendingExternal = ExternalConfig(address: "https://llm.example.org/v1", model: "m")
+        parts.settings.pendingKey = "typed-key"
+        parts.settings.requestSaveExternal(confirmed: false)
+
+        XCTAssertEqual(parts.settings.confirmHost, "llm.example.org")
+        XCTAssertEqual(parts.app.settings.model, .builtIn(folder: nil))
+        XCTAssertEqual(parts.settings.pendingKey, "typed-key")
+
+        parts.settings.requestSaveExternal(confirmed: true)
+
+        XCTAssertNil(parts.settings.confirmHost)
+        XCTAssertNil(parts.settings.externalError)
+        XCTAssertEqual(parts.app.privacy, .remote(host: "llm.example.org"))
+        XCTAssertEqual(parts.secrets.values["external-key"], "typed-key")
+    }
+
+    func testRequestSaveExternalShowsTheErrorOfABadAddress() async throws {
+        let parts = try await make()
+
+        parts.settings.pendingExternal = ExternalConfig(address: "", model: "m")
+        parts.settings.requestSaveExternal(confirmed: false)
+
+        XCTAssertEqual(parts.settings.externalError, "The address is not valid. An example is http://127.0.0.1:8000/v1.")
+        XCTAssertNil(parts.settings.confirmHost)
+        XCTAssertEqual(parts.app.settings.model, .builtIn(folder: nil))
+    }
+
     func testSaveExternalRefusesAnAddressWithNoHost() async throws {
         let parts = try await make()
 

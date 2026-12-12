@@ -160,6 +160,7 @@ import Observation
         do {
             let saved = try resultStore.save(outcome)
 
+            _ = try resultStore.purge(olderThanDays: settings.retentionDays, now: clock.now)
             refreshResults()
 
             let body = outcome.state == .failed ? "Failed: \(outcome.failure ?? "")" : String(outcome.text.prefix(200))

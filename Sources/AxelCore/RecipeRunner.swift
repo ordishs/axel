@@ -154,7 +154,7 @@ public struct RecipeRunner: Sendable {
                 } catch {
                     let problem = "Could not read \(action.source.displayName): \(Self.reason(error))"
 
-                    datasets[name] = Dataset(kind: Self.kind(of: action), items: [])
+                    datasets[name] = Dataset(kind: Self.kind(of: action), items: [], unavailable: true)
                     problems.append(problem)
                     log("read", name, count: 0, problem: problem)
                 }

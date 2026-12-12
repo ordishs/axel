@@ -46,9 +46,9 @@ public enum Shape {
 
             return Dataset(kind: dataset.kind, items: dataset.items.filter { item in
                 conditions.allSatisfy { matches(item, $0) }
-            })
+            }, unavailable: dataset.unavailable)
         case .limit(let count):
-            return Dataset(kind: dataset.kind, items: Array(dataset.items.prefix(max(0, count))))
+            return Dataset(kind: dataset.kind, items: Array(dataset.items.prefix(max(0, count))), unavailable: dataset.unavailable)
         case .trim(let field, let chars):
             guard try check(field, in: dataset) == .text else {
                 throw ShapeError(message: "The field \"\(field)\" of the \(dataset.kind.rawValue) data is not text.")
@@ -62,7 +62,7 @@ public enum Shape {
                 changed.fields[field] = .text(TextBlocks.cut(value, to: chars))
 
                 return changed
-            })
+            }, unavailable: dataset.unavailable)
         }
     }
 }

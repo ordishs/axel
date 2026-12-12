@@ -57,6 +57,7 @@ public struct OnboardingView: View {
     let onFinished: () -> Void
 
     @State private var error: String?
+    @State private var showExternal = false
 
     public init(onboarding: OnboardingModel, onFinished: @escaping () -> Void) {
         self.onboarding = onboarding
@@ -150,10 +151,17 @@ public struct OnboardingView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
             } else {
-                Text("This Mac has less than 16 GB of memory. Axel needs 16 GB to run a model on this Mac. You can use an external model in Settings.")
+                Text("This Mac has less than 16 GB of memory. Axel needs 16 GB to run a model on this Mac. You can use an external model server.")
             }
 
-            Button("Use a model I already have…", action: chooseFolder)
+            HStack {
+                Button("Use a model I already have…", action: chooseFolder)
+
+                Button("Use an external model server…") {
+                    settings.loadSavedExternal()
+                    showExternal = true
+                }
+            }
 
             let usable = settings.models.filter { $0.support == .tested || $0.support == .notTested }
 
@@ -162,7 +170,7 @@ public struct OnboardingView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else if settings.usesExternal {
-                Text("Axel uses your external model server.").font(.callout).foregroundStyle(.secondary)
+                Text("Axel uses your external model server at \(settings.app.privacy == .local ? "this Mac" : settings.app.privacy.text).").font(.callout).foregroundStyle(settings.app.privacy == .local ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
             }
 
             if let error {
@@ -212,6 +220,27 @@ public struct OnboardingView: View {
             .padding(14)
         }
         .frame(minWidth: 760, minHeight: 480)
+        .sheet(isPresented: $showExternal) {
+            VStack(spacing: 0) {
+                Form {
+                    Section("External model server") {
+                        ExternalServerForm(settings: settings)
+                    }
+                }
+                .formStyle(.grouped)
+
+                Divider()
+
+                HStack {
+                    Spacer()
+
+                    Button("Done") { showExternal = false }
+                        .keyboardShortcut(.defaultAction)
+                }
+                .padding(14)
+            }
+            .frame(width: 560, height: 380)
+        }
         .task { await settings.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await settings.refresh() }
