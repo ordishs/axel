@@ -78,9 +78,8 @@ if [ "$MODE" = "--release" ]; then
 fi
 
 if [ "$MODE" = "--install" ]; then
-    DEST="$HOME/Applications/Axel.app"
+    DEST="/Applications/Axel.app"
 
-    mkdir -p "$HOME/Applications"
     rm -rf "$DEST"
     cp -R "$APP" "$DEST"
 
