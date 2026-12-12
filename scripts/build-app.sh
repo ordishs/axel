@@ -3,6 +3,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+MODE="${1:-}"
+
 swift build -c release --product Axel
 
 BIN_DIR="$(swift build -c release --show-bin-path)"
@@ -21,6 +23,21 @@ done
 
 IDENTITY="${AXEL_SIGN_IDENTITY:-}"
 
+SIGN_OPTIONS=()
+
+if [ "$MODE" = "--release" ]; then
+    if [ -z "$IDENTITY" ]; then
+        IDENTITY="$(security find-identity -v -p codesigning | grep "Developer ID Application" | grep -v REVOKED | head -1 | awk '{print $2}' || true)"
+    fi
+
+    if [ -z "$IDENTITY" ]; then
+        echo "A release build needs a Developer ID Application identity." >&2
+        exit 1
+    fi
+
+    SIGN_OPTIONS=(--timestamp)
+fi
+
 if [ -z "$IDENTITY" ]; then
     IDENTITY="$(security find-identity -v -p codesigning | grep "Apple Development" | grep -v REVOKED | head -1 | awk -F'"' '{print $2}' || true)"
 fi
@@ -32,15 +49,35 @@ fi
 
 for bundle in "$APP"/Contents/Resources/*.bundle; do
     [ -e "$bundle" ] || continue
-    codesign --force --sign "$IDENTITY" "$bundle"
+    codesign --force ${SIGN_OPTIONS[@]+"${SIGN_OPTIONS[@]}"} --sign "$IDENTITY" "$bundle"
 done
 
-codesign --force --options runtime --entitlements Resources/Axel.entitlements --sign "$IDENTITY" "$APP"
+codesign --force ${SIGN_OPTIONS[@]+"${SIGN_OPTIONS[@]}"} --options runtime --entitlements Resources/Axel.entitlements --sign "$IDENTITY" "$APP"
 codesign --verify --strict --verbose=2 "$APP"
 
 echo "Built $APP signed as: $IDENTITY"
 
-if [ "${1:-}" = "--install" ]; then
+if [ "$MODE" = "--release" ]; then
+    VERSION="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+    ZIP="build/Axel-$VERSION.zip"
+
+    rm -f "$ZIP"
+    ditto -c -k --keepParent "$APP" "$ZIP"
+
+    if [ -n "${AXEL_NOTARY_PROFILE:-}" ]; then
+        xcrun notarytool submit "$ZIP" --keychain-profile "$AXEL_NOTARY_PROFILE" --wait
+        xcrun stapler staple "$APP"
+        rm -f "$ZIP"
+        ditto -c -k --keepParent "$APP" "$ZIP"
+        spctl --assess --type execute --verbose=2 "$APP"
+
+        echo "Notarized $ZIP"
+    else
+        echo "Built $ZIP. It is not notarized: set AXEL_NOTARY_PROFILE to a notarytool keychain profile."
+    fi
+fi
+
+if [ "$MODE" = "--install" ]; then
     DEST="$HOME/Applications/Axel.app"
 
     mkdir -p "$HOME/Applications"
