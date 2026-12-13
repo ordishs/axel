@@ -375,6 +375,12 @@ final class ProgressBox: @unchecked Sendable {
         return models.contains { $0.name == recommended.folderName }
     }
 
+    public var offersRecommendedDownload: Bool {
+        guard recommended != nil, !recommendedIsInstalled else { return false }
+
+        return downloading || !(usesExternal || chosenModelID != nil)
+    }
+
     public var hasUsableModel: Bool {
         models.contains { $0.support == .tested || $0.support == .notTested }
     }

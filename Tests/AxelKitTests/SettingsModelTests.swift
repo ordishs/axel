@@ -325,6 +325,37 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: parts.paths.models.appendingPathComponent("Qwen3.5-9B-MLX-4bit/model.safetensors").path))
     }
 
+    func testRecommendedDownloadIsOfferedOnlyWhenNoModelIsInUse() async throws {
+        let empty = try await make(memoryGB: 64)
+
+        XCTAssertTrue(empty.settings.offersRecommendedDownload)
+
+        let folder = empty.paths.models.appendingPathComponent("Other-Model-4bit")
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        for (name, data) in ModelFixture.files {
+            try data.write(to: folder.appendingPathComponent(name))
+        }
+
+        await empty.settings.refresh()
+
+        XCTAssertEqual(empty.settings.models.map(\.name), ["Other-Model-4bit"])
+        XCTAssertFalse(empty.settings.recommendedIsInstalled)
+
+        empty.settings.chooseBuiltIn(try XCTUnwrap(empty.settings.models.first))
+
+        XCTAssertFalse(empty.settings.offersRecommendedDownload)
+
+        let external = try await make(memoryGB: 64, external: ExternalConfig(address: "http://127.0.0.1:9/v1", model: "m"))
+
+        XCTAssertFalse(external.settings.offersRecommendedDownload)
+
+        let small = try await make(memoryGB: 8)
+
+        XCTAssertFalse(small.settings.offersRecommendedDownload)
+    }
+
     func testNoRecommendedModelBelow16GB() async throws {
         let parts = try await make(memoryGB: 8)
 

@@ -238,7 +238,7 @@ struct ModelSection: View {
                 }
             }
 
-            if let entry = settings.recommended, !settings.recommendedIsInstalled {
+            if let entry = settings.recommended, settings.offersRecommendedDownload {
                 if settings.downloading {
                     let progress = settings.download
 
