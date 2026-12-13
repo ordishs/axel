@@ -4,6 +4,37 @@ import SwiftUI
 struct ResultBody: View {
     let result: StoredResult
 
+    static func styled(_ text: String) -> AttributedString {
+        var output = AttributedString()
+
+        func add(_ text: String, _ font: Font) {
+            var part = AttributedString(text)
+
+            part.font = font
+            output.append(part)
+        }
+
+        for (index, section) in Presentation.resultSections(text).enumerated() {
+            if index > 0 {
+                add("\n\n", .system(size: 14))
+            }
+
+            if let heading = section.heading {
+                add(heading, .headline)
+            }
+
+            for (position, item) in section.items.enumerated() {
+                if position > 0 || section.heading != nil {
+                    add("\n\n", .system(size: 6))
+                }
+
+                add(item, .body.monospacedDigit())
+            }
+        }
+
+        return output
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let failure = result.outcome.failure {
@@ -13,8 +44,7 @@ struct ResultBody: View {
             }
 
             if !result.outcome.text.isEmpty {
-                Text(result.outcome.text)
-                    .font(.body.monospacedDigit())
+                Text(Self.styled(result.outcome.text))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

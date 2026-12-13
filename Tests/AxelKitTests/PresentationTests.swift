@@ -49,4 +49,31 @@ final class PresentationTests: XCTestCase {
         XCTAssertEqual(Presentation.problemText(RecipeProblem(step: 0, message: "Unknown key \"url\".")), "Step 1: Unknown key \"url\".")
         XCTAssertEqual(Presentation.problemText(RecipeProblem(step: nil, message: "The recipe needs a name.")), "The recipe needs a name.")
     }
+
+    func testResultSectionsSplitHeadingsAndItems() {
+        let text = "TODAY'S CALENDAR\n\nREMINDERS DUE\n\nNEEDS YOUR REPLY OR ACTION\nNora via iMessage: Confirm the policy.\nAcme Tools via Mail: Book a demo by 15 December.\n\nSKIPPED\nSkipped 57 emails."
+
+        XCTAssertEqual(Presentation.resultSections(text), [
+            ResultSection(heading: "TODAY'S CALENDAR", items: []),
+            ResultSection(heading: "REMINDERS DUE", items: []),
+            ResultSection(heading: "NEEDS YOUR REPLY OR ACTION", items: ["Nora via iMessage: Confirm the policy.", "Acme Tools via Mail: Book a demo by 15 December."]),
+            ResultSection(heading: "SKIPPED", items: ["Skipped 57 emails."]),
+        ])
+    }
+
+    func testResultSectionsKeepTextWithoutAHeading() {
+        XCTAssertEqual(Presentation.resultSections("  First line.  \n\n\nSecond line.\n"), [
+            ResultSection(heading: nil, items: ["First line.", "Second line."]),
+        ])
+    }
+
+    func testResultSectionsDoNotReadShortCapitalsOrNumbersAsHeadings() {
+        XCTAssertEqual(Presentation.resultSections("NOTES\nOK\n10:00 - 11:00\nBFA sent the update."), [
+            ResultSection(heading: "NOTES", items: ["OK", "10:00 - 11:00", "BFA sent the update."]),
+        ])
+    }
+
+    func testResultSectionsOfEmptyTextAreEmpty() {
+        XCTAssertEqual(Presentation.resultSections(" \n\n"), [])
+    }
 }

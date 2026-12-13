@@ -1,7 +1,45 @@
 import AxelCore
 import Foundation
 
+public struct ResultSection: Equatable {
+    public var heading: String?
+    public var items: [String]
+
+    public init(heading: String?, items: [String]) {
+        self.heading = heading
+        self.items = items
+    }
+}
+
 public enum Presentation {
+    static func isHeading(_ line: String) -> Bool {
+        let letters = line.filter(\.isLetter)
+
+        return letters.count >= 4 && line.count <= 60 && !letters.contains(where: \.isLowercase)
+    }
+
+    public static func resultSections(_ text: String) -> [ResultSection] {
+        var sections: [ResultSection] = []
+
+        for raw in text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+
+            if line.isEmpty {
+                continue
+            }
+
+            if isHeading(line) {
+                sections.append(ResultSection(heading: line, items: []))
+            } else if sections.isEmpty {
+                sections.append(ResultSection(heading: nil, items: [line]))
+            } else {
+                sections[sections.count - 1].items.append(line)
+            }
+        }
+
+        return sections
+    }
+
     public static func triggerText(_ trigger: Trigger) -> String {
         switch trigger {
         case .manual:
