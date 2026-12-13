@@ -1,5 +1,6 @@
 import AppKit
 import AxelCore
+import AxelMCP
 import AxelData
 import SwiftUI
 
@@ -227,6 +228,168 @@ public struct ExternalServerForm: View {
     }
 }
 
+struct McpWarningSheet: View {
+    let settings: SettingsModel
+    @State private var understood = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Give other apps access to your data?", systemImage: "exclamationmark.triangle.fill")
+                .font(.title3.bold())
+                .foregroundStyle(.orange)
+
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(settings.mcpWarningLines, id: \.self) { line in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("•")
+                        Text(line).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
+            Toggle("I understand that Axel cannot keep this data private after another app reads it.", isOn: $understood)
+                .toggleStyle(.checkbox)
+
+            HStack {
+                Spacer()
+
+                Button("Cancel", role: .cancel) {
+                    Task { await settings.confirmMcp(understood: false) }
+                }
+                .keyboardShortcut(.cancelAction)
+
+                Button("Turn on access") {
+                    Task { await settings.confirmMcp(understood: understood) }
+                }
+                .disabled(!understood)
+            }
+        }
+        .padding(22)
+        .frame(width: 540)
+    }
+}
+
+struct McpSection: View {
+    let settings: SettingsModel
+    @State private var portText = ""
+    @State private var showActivity = false
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    var body: some View {
+        @Bindable var settings = settings
+
+        Section {
+            Toggle("Let other apps on this Mac read your data (MCP)", isOn: Binding(get: { settings.app.settings.mcpEnabled }, set: { on in Task { await settings.setMcp(on: on) } }))
+
+            if settings.app.settings.mcpEnabled {
+                Label("Other apps with a token can read your data through Axel. Axel cannot control what they do with it.", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+
+                LabeledContent("Status") {
+                    Text(settings.mcpStatusText).textSelection(.enabled)
+                }
+
+                HStack {
+                    TextField("Port", text: $portText, prompt: Text(String(settings.app.settings.mcpPort)))
+                        .frame(maxWidth: 160)
+
+                    Button("Change port") {
+                        Task {
+                            await settings.setMcpPort(Int(portText.trimmingCharacters(in: .whitespaces)) ?? -1)
+
+                            if settings.mcpPortError == nil {
+                                portText = ""
+                            }
+                        }
+                    }
+                    .disabled(portText.isEmpty)
+
+                    if let error = settings.mcpPortError {
+                        Text(error).font(.callout).foregroundStyle(.red)
+                    }
+                }
+
+                ForEach(settings.mcpClients, id: \.name) { client in
+                    HStack {
+                        Image(systemName: "key.fill").foregroundStyle(.secondary)
+                        Text(client.name)
+                        Text("since \(client.created.formatted(date: .abbreviated, time: .omitted))").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Remove", role: .destructive) { settings.removeMcpClient(client.name) }
+                    }
+                }
+
+                HStack {
+                    TextField("New client", text: $settings.newClientName, prompt: Text("Name of the app, for example localcode"))
+
+                    Button("Add client") { settings.addMcpClient() }
+                        .disabled(settings.newClientName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+
+                if let error = settings.mcpClientError {
+                    Text(error).font(.callout).foregroundStyle(.red)
+                }
+
+                if let token = settings.newClientToken, let config = settings.newClientConfig {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Copy the token now. Axel does not show it again.").font(.callout.bold())
+
+                        Text(config)
+                            .font(.callout.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+
+                        HStack {
+                            Button("Copy configuration") { copy(config) }
+                            Button("Copy token") { copy(token) }
+                            Spacer()
+                            Button("Done") { settings.dismissNewClient() }
+                        }
+                    }
+                }
+
+                DisclosureGroup("Activity", isExpanded: $showActivity) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        if settings.mcpActivity.isEmpty {
+                            Text("No app used the access yet.").foregroundStyle(.secondary)
+                        }
+
+                        ForEach(Array(settings.mcpActivity.enumerated()), id: \.offset) { _, entry in
+                            Text(SettingsModel.activityLine(entry))
+                                .foregroundStyle(entry.outcome == .ok ? .secondary : .primary)
+                                .textSelection(.enabled)
+                        }
+
+                        HStack {
+                            Button("Refresh") { settings.refreshMcpActivity() }
+                            Button("Clear") { settings.clearMcpActivity() }
+                        }
+                        .padding(.top, 4)
+                    }
+                    .font(.callout.monospacedDigit())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: showActivity) { _, open in
+                    if open { settings.refreshMcpActivity() }
+                }
+            }
+        } header: {
+            Text("Advanced: access for other apps")
+        } footer: {
+            Text("This is off unless you turn it on. Most users do not need it. It lets a local agent, for example localcode, use Axel to read your Mac data.")
+        }
+        .sheet(isPresented: Binding(get: { settings.showMcpWarning }, set: { open in if !open { settings.showMcpWarning = false } })) {
+            McpWarningSheet(settings: settings)
+        }
+    }
+}
+
 public struct SettingsView: View {
     let settings: SettingsModel
 
@@ -250,6 +413,8 @@ public struct SettingsView: View {
             Section("Network") {
                 Text("Axel uses the internet for one thing: the model download. Your data is not part of it.")
             }
+
+            McpSection(settings: settings)
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")

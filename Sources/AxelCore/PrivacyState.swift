@@ -53,4 +53,12 @@ public enum PrivacyState: Equatable, Sendable {
         case .remote(let host): return "Your data goes to \(host)"
         }
     }
+
+    public static let mcpText = "Other apps on this Mac can read your data through Axel"
+
+    public func notice(mcpOn: Bool) -> (text: String, warning: Bool) {
+        guard mcpOn else { return (text, self != .local) }
+
+        return (self == .local ? Self.mcpText : text + ". " + Self.mcpText, true)
+    }
 }

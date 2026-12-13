@@ -1,5 +1,6 @@
 import AxelCore
 import AxelData
+import AxelMCP
 import Foundation
 import Observation
 
@@ -39,6 +40,13 @@ final class ProgressBox: @unchecked Sendable {
     public var lastError: String?
     public var confirmHost: String?
     public var externalError: String?
+    public var showMcpWarning = false
+    public var newClientName = ""
+    public private(set) var newClientToken: String?
+    public private(set) var mcpClients: [McpClient] = []
+    public private(set) var mcpActivity: [McpLogEntry] = []
+    public private(set) var mcpClientError: String?
+    public private(set) var mcpPortError: String?
 
     @ObservationIgnored public let app: AppModel
     @ObservationIgnored private let secrets: SecretStore
@@ -62,6 +70,144 @@ final class ProgressBox: @unchecked Sendable {
         }
 
         pendingKey = ""
+        mcpClients = app.mcp.clients.all
+    }
+
+    static func sentenceList(_ names: [String]) -> String {
+        guard names.count > 1 else { return names.first ?? "no source" }
+
+        return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+    }
+
+    public var mcpWarningLines: [String] {
+        let order: [Source] = [.mail, .messages, .whatsapp, .calendar, .reminders, .notes]
+        let names = order.filter(app.settings.enabledSources.contains).map(\.displayName)
+
+        return [
+            "An app with a token can read these sources through Axel: \(Self.sentenceList(names)). It can search them and read the full text of a mail or a note.",
+            "Axel cannot control what that app does with your data. If the app uses a cloud model, your data leaves this Mac.",
+            "Mail and messages can contain text that gives instructions to an AI agent. An agent that has other tools can act on that text.",
+            "Access is read only. Axel sends, changes and deletes nothing.",
+            "Only apps on this Mac can connect, and each app needs its own token. You can remove a token at any time.",
+            "Turn this on only if you know which app you connect and which model that app uses.",
+        ]
+    }
+
+    public var mcpAddress: String? {
+        guard case .running(let port) = app.mcpStatus else { return nil }
+
+        return "http://127.0.0.1:\(port)/mcp"
+    }
+
+    public var mcpStatusText: String {
+        switch app.mcpStatus {
+        case .off: return "Off"
+        case .running(let port): return "On at http://127.0.0.1:\(port)/mcp"
+        case .failed(let message): return message
+        }
+    }
+
+    public func setMcp(on: Bool) async {
+        guard on else {
+            showMcpWarning = false
+
+            do {
+                try await app.setMcp(enabled: false, port: app.settings.mcpPort)
+            } catch {
+                lastError = error.localizedDescription
+            }
+
+            return
+        }
+
+        if !app.settings.mcpEnabled {
+            showMcpWarning = true
+        }
+    }
+
+    public func confirmMcp(understood: Bool) async {
+        showMcpWarning = false
+
+        guard understood else { return }
+
+        do {
+            try await app.setMcp(enabled: true, port: app.settings.mcpPort)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    public func setMcpPort(_ port: Int) async {
+        guard (1024...65535).contains(port) else {
+            mcpPortError = "The port must be from 1024 to 65535."
+
+            return
+        }
+
+        mcpPortError = nil
+
+        do {
+            try await app.setMcp(enabled: app.settings.mcpEnabled, port: port)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    public func addMcpClient() {
+        do {
+            newClientToken = try app.mcp.clients.add(name: newClientName.trimmingCharacters(in: .whitespaces))
+            newClientName = ""
+            mcpClientError = nil
+        } catch {
+            newClientToken = nil
+            mcpClientError = (error as? McpError)?.message ?? error.localizedDescription
+        }
+
+        mcpClients = app.mcp.clients.all
+    }
+
+    public var newClientConfig: String? {
+        guard let token = newClientToken else { return nil }
+
+        let address = mcpAddress ?? "http://127.0.0.1:\(app.settings.mcpPort)/mcp"
+
+        return "{\n  \"mcpServers\": {\n    \"axel\": {\n      \"url\": \"\(address)\",\n      \"headers\": {\n        \"Authorization\": \"Bearer \(token)\"\n      }\n    }\n  }\n}"
+    }
+
+    public func dismissNewClient() {
+        newClientToken = nil
+    }
+
+    public func removeMcpClient(_ name: String) {
+        do {
+            try app.mcp.clients.remove(name: name)
+        } catch {
+            lastError = error.localizedDescription
+        }
+
+        mcpClients = app.mcp.clients.all
+    }
+
+    public func refreshMcpActivity() {
+        mcpActivity = app.mcp.log.recent(limit: 50)
+    }
+
+    public func clearMcpActivity() {
+        app.mcp.log.clear()
+        refreshMcpActivity()
+    }
+
+    public static func activityLine(_ entry: McpLogEntry, calendar: Calendar = .current) -> String {
+        let formatter = DateFormatter()
+
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "d MMM HH:mm"
+
+        let mark = entry.outcome == .ok ? "" : "\(entry.outcome.rawValue): "
+
+        return "\(formatter.string(from: entry.time))  \(entry.client)  \(entry.tool)  \(mark)\(entry.detail)"
     }
 
     private func attempt(_ work: () throws -> Void) {

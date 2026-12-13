@@ -1,6 +1,7 @@
 import AppKit
 import AxelCore
 import AxelData
+import AxelMCP
 import Foundation
 import Observation
 
@@ -11,12 +12,14 @@ import Observation
     public private(set) var activeRecipeID: String?
     public private(set) var unreadCount = 0
     public private(set) var privacy: PrivacyState = .local
+    public private(set) var mcpStatus: McpStatus = .off
     public private(set) var openRequests = 0
     public private(set) var started = false
     public var focusedResultID: String?
     public var lastError: String?
 
     @ObservationIgnored public let paths: AxelPaths
+    @ObservationIgnored public let mcp: McpService
     @ObservationIgnored private let data: DataReading
     @ObservationIgnored private let modelFor: @Sendable (Settings) async throws -> LanguageModel
     @ObservationIgnored private let notifier: Notifying
@@ -39,6 +42,25 @@ import Observation
         recipeStore = RecipeStore(paths: paths)
         resultStore = ResultStore(paths: paths)
         settingsStore = SettingsStore(paths: paths)
+        mcp = McpService(paths: paths, data: data, clock: clock)
+    }
+
+    public var privacyNotice: (text: String, warning: Bool) {
+        privacy.notice(mcpOn: settings.mcpEnabled)
+    }
+
+    public func setMcp(enabled: Bool, port: Int) async throws {
+        try update {
+            $0.mcpEnabled = enabled
+            $0.mcpPort = port
+        }
+
+        mcpStatus = await mcp.apply(enabled: enabled, port: port)
+    }
+
+    public func stopMcp() async {
+        mcp.stop()
+        mcpStatus = .off
     }
 
     private func attempt(_ work: () throws -> Void) {
@@ -55,6 +77,8 @@ import Observation
         attempt { try paths.ensure() }
         settings = settingsStore.load()
         privacy = PrivacyState.of(settings.model)
+        mcp.setSources(settings.enabledSources)
+        mcpStatus = await mcp.apply(enabled: settings.mcpEnabled, port: settings.mcpPort)
 
         if firstStart {
             attempt {
@@ -221,6 +245,7 @@ import Observation
 
         settings = changed
         privacy = PrivacyState.of(changed.model)
+        mcp.setSources(changed.enabledSources)
         reload()
     }
 

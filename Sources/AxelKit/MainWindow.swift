@@ -107,7 +107,7 @@ public struct MainWindow: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            PrivacyFooter(state: model.privacy)
+            PrivacyFooter(notice: model.privacyNotice)
         }
         .frame(minWidth: 760, minHeight: 480)
         .onAppear {

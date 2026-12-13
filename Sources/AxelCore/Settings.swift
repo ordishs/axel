@@ -26,8 +26,12 @@ public struct Settings: Codable, Equatable, Sendable {
     public var retentionDays: Int
     public var idleUnloadSeconds: Int
     public var onboardingDone: Bool
+    public var mcpEnabled: Bool
+    public var mcpPort: Int
 
-    public init(enabledSources: Set<Source>, contactNames: Bool, model: ModelChoice, modelFolders: [String], retentionDays: Int, idleUnloadSeconds: Int, onboardingDone: Bool) {
+    public static let defaultMcpPort = 7823
+
+    public init(enabledSources: Set<Source>, contactNames: Bool, model: ModelChoice, modelFolders: [String], retentionDays: Int, idleUnloadSeconds: Int, onboardingDone: Bool, mcpEnabled: Bool = false, mcpPort: Int = Settings.defaultMcpPort) {
         self.enabledSources = enabledSources
         self.contactNames = contactNames
         self.model = model
@@ -35,6 +39,8 @@ public struct Settings: Codable, Equatable, Sendable {
         self.retentionDays = retentionDays
         self.idleUnloadSeconds = idleUnloadSeconds
         self.onboardingDone = onboardingDone
+        self.mcpEnabled = mcpEnabled
+        self.mcpPort = mcpPort
     }
 
     public static let initial = Settings(
@@ -48,7 +54,7 @@ public struct Settings: Codable, Equatable, Sendable {
     )
 
     enum CodingKeys: String, CodingKey {
-        case enabledSources, contactNames, model, modelFolders, retentionDays, idleUnloadSeconds, onboardingDone
+        case enabledSources, contactNames, model, modelFolders, retentionDays, idleUnloadSeconds, onboardingDone, mcpEnabled, mcpPort
     }
 
     public init(from decoder: Decoder) throws {
@@ -62,6 +68,8 @@ public struct Settings: Codable, Equatable, Sendable {
         retentionDays = try values.decodeIfPresent(Int.self, forKey: .retentionDays) ?? initial.retentionDays
         idleUnloadSeconds = try values.decodeIfPresent(Int.self, forKey: .idleUnloadSeconds) ?? initial.idleUnloadSeconds
         onboardingDone = try values.decodeIfPresent(Bool.self, forKey: .onboardingDone) ?? initial.onboardingDone
+        mcpEnabled = try values.decodeIfPresent(Bool.self, forKey: .mcpEnabled) ?? initial.mcpEnabled
+        mcpPort = try values.decodeIfPresent(Int.self, forKey: .mcpPort) ?? initial.mcpPort
     }
 }
 
