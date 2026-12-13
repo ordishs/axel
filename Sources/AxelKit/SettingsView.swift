@@ -6,12 +6,10 @@ import SwiftUI
 
 struct DividedRows: _VariadicView_MultiViewRoot {
     func body(children: _VariadicView.Children) -> some View {
-        let last = children.last?.id
-
-        ForEach(children) { child in
+        ForEach(Array(children.enumerated()), id: \.offset) { index, child in
             child
 
-            if child.id != last {
+            if index < children.count - 1 {
                 Divider()
             }
         }
@@ -175,6 +173,8 @@ struct SourcesSection: View {
 struct ModelSection: View {
     let settings: SettingsModel
 
+    @State private var showExternal = false
+
     func supportText(_ support: ModelSupport) -> String {
         switch support {
         case .tested: return "Tested"
@@ -200,11 +200,11 @@ struct ModelSection: View {
 
     var body: some View {
         SettingsCard(title: "Model", summary: "The model writes the text of a result. A model in Axel keeps all data on this Mac.") {
-            SettingRow(title: "Axel uses", detail: "Built in: Axel runs the model itself. External: Axel sends the data to the server in the next section.") {
-                Picker("", selection: Binding(get: { settings.usesExternal }, set: { external in
-                    if external {
-                        settings.requestSaveExternal(confirmed: false)
-                    } else {
+            SettingRow(title: "Axel uses", detail: "Built in: Axel runs the model itself. External: Axel sends the data to a model server that you name.") {
+                Picker("", selection: Binding(get: { settings.usesExternal || showExternal }, set: { external in
+                    showExternal = external
+
+                    if !external, settings.usesExternal {
                         settings.useBuiltIn()
                     }
                 })) {
@@ -289,8 +289,10 @@ struct ModelSection: View {
             }
         }
 
-        SettingsCard(title: "External model server", summary: "Optional. Use a model that another program serves, for example oMLX, Ollama or LM Studio. Axel is the client. It does not share its own model.") {
-            ExternalServerRows(settings: settings)
+        if settings.usesExternal || showExternal {
+            SettingsCard(title: "External model server", summary: "Use a model that another program serves, for example oMLX, Ollama or LM Studio. Axel is the client. It does not share its own model.") {
+                ExternalServerRows(settings: settings)
+            }
         }
     }
 }
@@ -321,7 +323,7 @@ struct ExternalServerRows: View {
             NoticeBox(text: "This address is on another machine. Your data goes to \(host).")
         }
 
-        SettingRow(title: "Test and save", detail: settings.testResult ?? "Test sends one short request. Save and use makes this server the model of Axel.") {
+        SettingRow(title: "Test and save", detail: settings.testResult ?? (settings.usesExternal ? "Axel uses this server now. Test sends one short request." : "Axel uses the built-in model until you click Save and use. Test sends one short request.")) {
             Button(settings.testing ? "Testing…" : "Test") {
                 Task { await settings.testExternal() }
             }
