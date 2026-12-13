@@ -67,4 +67,102 @@ final class RecipeFormViewTests: XCTestCase {
 
         window.close()
     }
+
+    private func textView(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+
+        if let found = view as? NSTextView, found.isEditable, !found.isFieldEditor { return found }
+
+        for child in view.subviews {
+            if let found = textView(in: child) { return found }
+        }
+
+        return nil
+    }
+
+    private func askText(_ form: RecipeFormModel) -> String? {
+        for step in form.steps {
+            if case .ask(let text, _, _) = step { return text }
+        }
+
+        return nil
+    }
+
+    func testCursorStaysInPlaceWhenTextIsTypedInTheMiddleOfARequest() throws {
+        let recipe = try RecipeCodec.decode(StarterRecipes.dailyDigestYAML)
+        let form = RecipeFormModel(recipe: recipe, enabled: Set(Source.allCases))
+        let window = show(form)
+
+        settle(window)
+
+        let editor = try XCTUnwrap(textView(in: window.contentView))
+        let original = try XCTUnwrap(askText(form))
+
+        XCTAssertEqual(editor.string, original)
+
+        window.makeFirstResponder(editor)
+        editor.setSelectedRange(NSRange(location: 3, length: 0))
+
+        for (offset, letter) in ["X", "Y", "Z"].enumerated() {
+            editor.insertText(letter, replacementRange: editor.selectedRange())
+            settle(window)
+
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: 4 + offset, length: 0))
+        }
+
+        let expected = String(original.prefix(3)) + "XYZ" + String(original.dropFirst(3))
+
+        XCTAssertEqual(askText(form), expected)
+        XCTAssertEqual(editor.string, expected)
+
+        window.close()
+    }
+
+    private func textFields(in view: NSView?) -> [NSTextField] {
+        guard let view else { return [] }
+
+        var found: [NSTextField] = []
+
+        if let field = view as? NSTextField, field.isEditable { found.append(field) }
+
+        for child in view.subviews {
+            found += textFields(in: child)
+        }
+
+        return found
+    }
+
+    func testCursorStaysInPlaceInEachSingleLineField() throws {
+        let recipe = try RecipeCodec.decode(StarterRecipes.dailyDigestYAML)
+        let form = RecipeFormModel(recipe: recipe, enabled: Set(Source.allCases))
+        let window = show(form)
+
+        settle(window)
+
+        let count = textFields(in: window.contentView).filter { $0.stringValue.count >= 2 && Int($0.stringValue) == nil }.count
+
+        XCTAssertGreaterThan(count, 2)
+
+        for position in 0..<count {
+            let fields = textFields(in: window.contentView).filter { $0.stringValue.count >= 2 && Int($0.stringValue) == nil }
+
+            guard position < fields.count else { break }
+
+            let field = fields[position]
+            let original = field.stringValue
+
+            XCTAssertTrue(window.makeFirstResponder(field))
+
+            let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+
+            editor.setSelectedRange(NSRange(location: 1, length: 0))
+            editor.insertText("q", replacementRange: editor.selectedRange())
+            settle(window)
+
+            XCTAssertEqual(editor.selectedRange(), NSRange(location: 2, length: 0), "field with text \(original)")
+            XCTAssertEqual(field.stringValue, String(original.prefix(1)) + "q" + String(original.dropFirst(1)))
+        }
+
+        window.close()
+    }
 }

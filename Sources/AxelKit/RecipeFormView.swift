@@ -108,6 +108,12 @@ struct StepCard: View {
 
     var step: Step? { form.steps.indices.contains(index) ? form.steps[index] : nil }
 
+    private var liveAskText: String? {
+        guard case .ask(let text, _, _) = step else { return nil }
+
+        return text
+    }
+
     private func title(_ step: Step) -> String {
         switch step {
         case .read: return "Read"
@@ -179,7 +185,7 @@ struct StepCard: View {
             case .shape(let action, let from, let name):
                 ShapeStepForm(action: Binding(get: { action }, set: { set(.shape($0, from: from, as: name)) }), from: Binding(get: { from }, set: { set(.shape(action, from: $0, as: name)) }), name: Binding(get: { name }, set: { set(.shape(action, from: from, as: $0)) }), datasets: datasets, kind: form.kind(of: from, before: index))
             case .ask(let text, let with, let name):
-                AskStepForm(text: Binding(get: { text }, set: { set(.ask(text: $0, with: with, as: name)) }), with: Binding(get: { with }, set: { set(.ask(text: text, with: $0, as: name)) }), name: Binding(get: { name }, set: { set(.ask(text: text, with: with, as: $0)) }), datasets: datasets)
+                AskStepForm(text: Binding(get: { liveAskText ?? text }, set: { set(.ask(text: $0, with: with, as: name)) }), with: Binding(get: { with }, set: { set(.ask(text: text, with: $0, as: name)) }), name: Binding(get: { name }, set: { set(.ask(text: text, with: with, as: $0)) }), datasets: datasets)
             case .show(let name):
                 ShowStepForm(name: Binding(get: { name }, set: { set(.show($0)) }), answers: before.filter { !$0.isDataset }.map(\.name))
             }
