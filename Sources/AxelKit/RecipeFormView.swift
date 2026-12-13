@@ -106,9 +106,9 @@ struct StepCard: View {
     let index: Int
     let problems: [RecipeProblem]
 
-    var step: Step { form.steps[index] }
+    var step: Step? { form.steps.indices.contains(index) ? form.steps[index] : nil }
 
-    var title: String {
+    private func title(_ step: Step) -> String {
         switch step {
         case .read: return "Read"
         case .shape: return "Shape"
@@ -117,7 +117,7 @@ struct StepCard: View {
         }
     }
 
-    var symbol: String {
+    private func symbol(_ step: Step) -> String {
         switch step {
         case .read: return "tray.and.arrow.down"
         case .shape: return "line.3.horizontal.decrease.circle"
@@ -133,12 +133,18 @@ struct StepCard: View {
     }
 
     var body: some View {
+        if let step {
+            card(step)
+        }
+    }
+
+    private func card(_ step: Step) -> some View {
         let before = form.names(before: index)
         let datasets = before.filter(\.isDataset).map(\.name)
 
-        VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("\(index + 1). \(title)", systemImage: symbol).fontWeight(.medium)
+                Label("\(index + 1). \(title(step))", systemImage: symbol(step)).fontWeight(.medium)
 
                 Spacer()
 
