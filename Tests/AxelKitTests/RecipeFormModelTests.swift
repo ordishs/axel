@@ -133,4 +133,27 @@ final class RecipeFormModelTests: XCTestCase {
         XCTAssertNil(form.kind(of: "calendar", before: 1))
         XCTAssertNil(form.kind(of: "digest", before: 9))
     }
+
+    func testNewReadGivesTheDefaultsOfTheNewActions() {
+        XCTAssertEqual(RecipeFormModel.newRead("mail.read", from: "mail"), .mailRead(from: "mail", limit: 5, chars: 4000))
+        XCTAssertEqual(RecipeFormModel.newRead("notes.read"), .notesRead(from: "", limit: 5, chars: 4000))
+        XCTAssertEqual(RecipeFormModel.newRead("messages.search"), .messagesSearch(query: "", sinceDays: 2, limit: 80))
+        XCTAssertEqual(RecipeFormModel.newRead("whatsapp.search"), .whatsappSearch(query: "", sinceDays: 2, limit: 80))
+    }
+
+    func testNamesOfAKindListOnlyEarlierDataOfThatKind() {
+        let form = RecipeFormModel(recipe: Recipe(name: "T", trigger: .manual, steps: [
+            .read(.mailList(sinceDays: 2, limit: 60, unreadOnly: false, previewChars: 400), as: "mail"),
+            .shape(.limit(3), from: "mail", as: "few"),
+            .read(.notesSearch(query: "a", limit: 20), as: "notes"),
+            .read(.mailRead(from: "few", limit: 5, chars: 4000), as: "full"),
+            .ask(text: "x", with: ["full"], as: "out"),
+            .show("out"),
+        ]), enabled: Set(Source.allCases))
+
+        XCTAssertEqual(form.names(ofKind: .mail, before: 3), ["mail", "few"])
+        XCTAssertEqual(form.names(ofKind: .notes, before: 3), ["notes"])
+        XCTAssertEqual(form.names(ofKind: .mail, before: 1), ["mail"])
+        XCTAssertEqual(form.names(ofKind: .calendar, before: 5), [])
+    }
 }

@@ -43,11 +43,15 @@ enum ReadTitles {
     static let titles: [String: String] = [
         "mail.list": "Mail: recent mail",
         "mail.search": "Mail: search",
+        "mail.read": "Mail: full text",
         "calendar.events": "Calendar: events",
         "reminders.list": "Reminders: open reminders",
         "messages.recent": "Messages: recent messages",
+        "messages.search": "Messages: search",
         "whatsapp.recent": "WhatsApp: recent messages",
+        "whatsapp.search": "WhatsApp: search",
         "notes.search": "Notes: search",
+        "notes.read": "Notes: full text",
     ]
 
     static func title(_ name: String) -> String {
@@ -74,13 +78,39 @@ enum ReadTitles {
 struct ReadStepForm: View {
     @Binding var action: ReadAction
     @Binding var name: String
+    let sources: (DatasetKind) -> [String]
+
+    private func fresh(_ name: String) -> ReadAction {
+        let kind: DatasetKind = name == "notes.read" ? .notes : .mail
+
+        return RecipeFormModel.newRead(name, from: sources(kind).last ?? "")
+    }
+
+    @ViewBuilder
+    private func fromPicker(_ from: String, _ kind: DatasetKind, _ make: @escaping (String) -> ReadAction) -> some View {
+        let names = sources(kind)
+
+        if names.isEmpty {
+            Text("Add a \(kind == .mail ? "Mail" : "Notes") step before this step.")
+                .font(.callout)
+                .foregroundStyle(.orange)
+        } else {
+            Picker("Full text of", selection: part(from, make)) {
+                if !names.contains(from) {
+                    Text("Select").tag(from)
+                }
+
+                ForEach(names, id: \.self) { Text($0).tag($0) }
+            }
+        }
+    }
 
     private func part<T>(_ value: T, _ make: @escaping (T) -> ReadAction) -> Binding<T> {
         Binding(get: { value }, set: { action = make($0) })
     }
 
     var body: some View {
-        Picker("Read", selection: Binding(get: { action.name }, set: { action = RecipeFormModel.newRead($0) })) {
+        Picker("Read", selection: Binding(get: { action.name }, set: { action = fresh($0) })) {
             ForEach(ReadAction.names, id: \.self) { Text(ReadTitles.title($0)).tag($0) }
         }
 
@@ -112,6 +142,22 @@ struct ReadStepForm: View {
         case .notesSearch(let query, let limit):
             TextField("Search for", text: part(query) { .notesSearch(query: $0, limit: limit) })
             IntRow(title: "Most notes", value: part(limit) { .notesSearch(query: query, limit: $0) }, range: RecipeLimits.notesLimit)
+        case .mailRead(let from, let limit, let chars):
+            fromPicker(from, .mail) { .mailRead(from: $0, limit: limit, chars: chars) }
+            IntRow(title: "Most mail", value: part(limit) { .mailRead(from: from, limit: $0, chars: chars) }, range: RecipeLimits.readLimit)
+            IntRow(title: "Characters of each mail", value: part(chars) { .mailRead(from: from, limit: limit, chars: $0) }, range: RecipeLimits.readChars)
+        case .notesRead(let from, let limit, let chars):
+            fromPicker(from, .notes) { .notesRead(from: $0, limit: limit, chars: chars) }
+            IntRow(title: "Most notes", value: part(limit) { .notesRead(from: from, limit: $0, chars: chars) }, range: RecipeLimits.readLimit)
+            IntRow(title: "Characters of each note", value: part(chars) { .notesRead(from: from, limit: limit, chars: $0) }, range: RecipeLimits.readChars)
+        case .messagesSearch(let query, let days, let limit):
+            TextField("Search for", text: part(query) { .messagesSearch(query: $0, sinceDays: days, limit: limit) })
+            IntRow(title: "Days back", value: part(days) { .messagesSearch(query: query, sinceDays: $0, limit: limit) }, range: RecipeLimits.sinceDays)
+            IntRow(title: "Most messages", value: part(limit) { .messagesSearch(query: query, sinceDays: days, limit: $0) }, range: RecipeLimits.chatLimit)
+        case .whatsappSearch(let query, let days, let limit):
+            TextField("Search for", text: part(query) { .whatsappSearch(query: $0, sinceDays: days, limit: limit) })
+            IntRow(title: "Days back", value: part(days) { .whatsappSearch(query: query, sinceDays: $0, limit: limit) }, range: RecipeLimits.sinceDays)
+            IntRow(title: "Most messages", value: part(limit) { .whatsappSearch(query: query, sinceDays: days, limit: $0) }, range: RecipeLimits.chatLimit)
         }
 
         NameRow(name: $name)

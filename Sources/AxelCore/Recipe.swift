@@ -69,6 +69,8 @@ public enum RecipeLimits {
     public static let shapeCount = 1...1000
     public static let trimChars = 0...2000
     public static let queryLength = 200
+    public static let readLimit = 1...20
+    public static let readChars = 200...20000
 
     public static let defaultSinceDays = 2
     public static let defaultSinceHours = 24
@@ -76,25 +78,31 @@ public enum RecipeLimits {
     public static let defaultChatLimit = 80
     public static let defaultNotesLimit = 20
     public static let defaultPreviewChars = 400
+    public static let defaultReadLimit = 5
+    public static let defaultReadChars = 4000
 }
 
 public enum ReadAction: Equatable, Sendable {
     case mailList(sinceDays: Int, limit: Int, unreadOnly: Bool, previewChars: Int)
     case mailSearch(query: String, sinceDays: Int, limit: Int, previewChars: Int)
+    case mailRead(from: String, limit: Int, chars: Int)
     case calendarEvents(CalendarRange)
     case remindersList(ReminderDue)
     case messagesRecent(sinceHours: Int, limit: Int)
+    case messagesSearch(query: String, sinceDays: Int, limit: Int)
     case whatsappRecent(sinceHours: Int, limit: Int)
+    case whatsappSearch(query: String, sinceDays: Int, limit: Int)
     case notesSearch(query: String, limit: Int)
+    case notesRead(from: String, limit: Int, chars: Int)
 
     public var source: Source {
         switch self {
-        case .mailList, .mailSearch: return .mail
+        case .mailList, .mailSearch, .mailRead: return .mail
         case .calendarEvents: return .calendar
         case .remindersList: return .reminders
-        case .messagesRecent: return .messages
-        case .whatsappRecent: return .whatsapp
-        case .notesSearch: return .notes
+        case .messagesRecent, .messagesSearch: return .messages
+        case .whatsappRecent, .whatsappSearch: return .whatsapp
+        case .notesSearch, .notesRead: return .notes
         }
     }
 
@@ -102,15 +110,26 @@ public enum ReadAction: Equatable, Sendable {
         switch self {
         case .mailList: return "mail.list"
         case .mailSearch: return "mail.search"
+        case .mailRead: return "mail.read"
         case .calendarEvents: return "calendar.events"
         case .remindersList: return "reminders.list"
         case .messagesRecent: return "messages.recent"
+        case .messagesSearch: return "messages.search"
         case .whatsappRecent: return "whatsapp.recent"
+        case .whatsappSearch: return "whatsapp.search"
         case .notesSearch: return "notes.search"
+        case .notesRead: return "notes.read"
         }
     }
 
-    public static let names = ["mail.list", "mail.search", "calendar.events", "reminders.list", "messages.recent", "whatsapp.recent", "notes.search"]
+    public var from: String? {
+        switch self {
+        case .mailRead(let from, _, _), .notesRead(let from, _, _): return from
+        default: return nil
+        }
+    }
+
+    public static let names = ["mail.list", "mail.search", "mail.read", "calendar.events", "reminders.list", "messages.recent", "messages.search", "whatsapp.recent", "whatsapp.search", "notes.search", "notes.read"]
 }
 
 public enum FieldTest: Equatable, Sendable {

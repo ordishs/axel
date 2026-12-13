@@ -43,8 +43,12 @@ public enum StepKind: CaseIterable, Sendable {
         }
     }
 
-    public static func newRead(_ name: String) -> ReadAction {
+    public static func newRead(_ name: String, from: String = "") -> ReadAction {
         switch name {
+        case "mail.read": return .mailRead(from: from, limit: RecipeLimits.defaultReadLimit, chars: RecipeLimits.defaultReadChars)
+        case "notes.read": return .notesRead(from: from, limit: RecipeLimits.defaultReadLimit, chars: RecipeLimits.defaultReadChars)
+        case "messages.search": return .messagesSearch(query: "", sinceDays: RecipeLimits.defaultSinceDays, limit: RecipeLimits.defaultChatLimit)
+        case "whatsapp.search": return .whatsappSearch(query: "", sinceDays: RecipeLimits.defaultSinceDays, limit: RecipeLimits.defaultChatLimit)
         case "mail.search": return .mailSearch(query: "", sinceDays: RecipeLimits.defaultSinceDays, limit: RecipeLimits.defaultMailLimit, previewChars: RecipeLimits.defaultPreviewChars)
         case "calendar.events": return .calendarEvents(.today)
         case "reminders.list": return .remindersList(.today_or_overdue)
@@ -106,6 +110,10 @@ public enum StepKind: CaseIterable, Sendable {
         }
 
         return found
+    }
+
+    public func names(ofKind kind: DatasetKind, before index: Int) -> [String] {
+        names(before: index).filter { $0.isDataset && self.kind(of: $0.name, before: index) == kind }.map(\.name)
     }
 
     public func kind(of name: String, before index: Int) -> DatasetKind? {

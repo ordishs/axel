@@ -306,8 +306,9 @@ struct RecipeDecoder {
     }
 
     mutating func read(_ node: Node, _ index: Int) -> Step? {
-        let parts = map(node, allowed: ["read", "with", "as"], index)
+        let parts = map(node, allowed: ["read", "from", "with", "as"], index)
         let action = parts["read"]?.scalar?.string ?? ""
+        let full = action == "mail.read" || action == "notes.read"
 
         guard ReadAction.names.contains(action) else {
             add("Unknown read action \"\(action)\".", index)
@@ -323,7 +324,13 @@ struct RecipeDecoder {
         case "calendar.events": allowed = ["range"]
         case "reminders.list": allowed = ["due"]
         case "notes.search": allowed = ["query", "limit"]
+        case "mail.read", "notes.read": allowed = ["limit", "chars"]
+        case "messages.search", "whatsapp.search": allowed = ["query", "since_days", "limit"]
         default: allowed = ["since_hours", "limit"]
+        }
+
+        if parts["from"] != nil, !full {
+            add("\"from\" is only for mail.read and notes.read.", index)
         }
 
         var arguments: [String: Node] = [:]
@@ -366,6 +373,30 @@ struct RecipeDecoder {
             let query = text(arguments, "query", default: "", index)
 
             result = .notesSearch(query: query, limit: int(arguments, "limit", default: RecipeLimits.defaultNotesLimit, in: RecipeLimits.notesLimit, index))
+        case "mail.read", "notes.read":
+            var from = ""
+
+            if parts["from"] == nil {
+                add("\"from\" is missing. A \(action) step needs the name of an earlier step.", index)
+            } else {
+                from = name(parts, "from", index)
+            }
+
+            let limit = int(arguments, "limit", default: RecipeLimits.defaultReadLimit, in: RecipeLimits.readLimit, index)
+            let chars = int(arguments, "chars", default: RecipeLimits.defaultReadChars, in: RecipeLimits.readChars, index)
+
+            result = action == "mail.read" ? .mailRead(from: from, limit: limit, chars: chars) : .notesRead(from: from, limit: limit, chars: chars)
+        case "messages.search", "whatsapp.search":
+            let query = text(arguments, "query", default: "", index)
+
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                add("\"query\" is missing.", index)
+            }
+
+            let sinceDays = int(arguments, "since_days", default: RecipeLimits.defaultSinceDays, in: RecipeLimits.sinceDays, index)
+            let limit = int(arguments, "limit", default: RecipeLimits.defaultChatLimit, in: RecipeLimits.chatLimit, index)
+
+            result = action == "messages.search" ? .messagesSearch(query: query, sinceDays: sinceDays, limit: limit) : .whatsappSearch(query: query, sinceDays: sinceDays, limit: limit)
         default:
             let sinceHours = int(arguments, "since_hours", default: RecipeLimits.defaultSinceHours, in: RecipeLimits.sinceHours, index)
             let limit = int(arguments, "limit", default: RecipeLimits.defaultChatLimit, in: RecipeLimits.chatLimit, index)
@@ -585,6 +616,13 @@ enum RecipeEncoder {
             }
 
             add("limit", limit, default: RecipeLimits.defaultNotesLimit)
+        case .mailRead(_, let limit, let chars), .notesRead(_, let limit, let chars):
+            add("limit", limit, default: RecipeLimits.defaultReadLimit)
+            add("chars", chars, default: RecipeLimits.defaultReadChars)
+        case .messagesSearch(let query, let sinceDays, let limit), .whatsappSearch(let query, let sinceDays, let limit):
+            out.append(("query", text(query)))
+            add("since_days", sinceDays, default: RecipeLimits.defaultSinceDays)
+            add("limit", limit, default: RecipeLimits.defaultChatLimit)
         }
 
         return out
@@ -611,6 +649,10 @@ enum RecipeEncoder {
         case .read(let action, let name):
             var pairs = [("read", word(action.name))]
             let with = arguments(action)
+
+            if let from = action.from {
+                pairs.append(("from", text(from)))
+            }
 
             if !with.isEmpty {
                 pairs.append(("with", flow(with)))

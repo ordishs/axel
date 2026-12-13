@@ -169,7 +169,7 @@ struct StepCard: View {
 
             switch step {
             case .read(let action, let name):
-                ReadStepForm(action: Binding(get: { action }, set: { set(.read($0, as: name == RecipeFormModel.baseName(action) ? form.freeNameKeeping(RecipeFormModel.baseName($0), at: index) : name)) }), name: Binding(get: { name }, set: { set(.read(action, as: $0)) }))
+                ReadStepForm(action: Binding(get: { action }, set: { set(.read($0, as: name == RecipeFormModel.baseName(action) ? form.freeNameKeeping(RecipeFormModel.baseName($0), at: index) : name)) }), name: Binding(get: { name }, set: { set(.read(action, as: $0)) }), sources: { form.names(ofKind: $0, before: index) })
             case .shape(let action, let from, let name):
                 ShapeStepForm(action: Binding(get: { action }, set: { set(.shape($0, from: from, as: name)) }), from: Binding(get: { from }, set: { set(.shape(action, from: $0, as: name)) }), name: Binding(get: { name }, set: { set(.shape(action, from: from, as: $0)) }), datasets: datasets, kind: form.kind(of: from, before: index))
             case .ask(let text, let with, let name):

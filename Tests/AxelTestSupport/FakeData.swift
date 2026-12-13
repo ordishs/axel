@@ -10,6 +10,7 @@ public final class FakeData: DataReading, @unchecked Sendable {
     public var noteItems: [NoteHit] = []
     public var mailMessages: [Int: MailMessage] = [:]
     public var fullNotes: [String: Note] = [:]
+    public var failNoteRead = false
     public var errors: [Source: DataError] = [:]
 
     private let lock = NSLock()
@@ -81,6 +82,10 @@ public final class FakeData: DataReading, @unchecked Sendable {
 
     public func note(id: String, maxChars: Int) async throws -> Note? {
         try check(.notes)
+
+        if failNoteRead {
+            throw DataError.unavailable(.notes, reason: "The Notes database is locked.")
+        }
 
         guard var note = fullNotes[id] else { return nil }
 

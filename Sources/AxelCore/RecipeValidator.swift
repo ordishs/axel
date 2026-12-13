@@ -3,7 +3,7 @@ import Foundation
 
 public enum RecipeValidator {
     enum Output {
-        case data
+        case data(DatasetKind?)
         case text
     }
 
@@ -49,10 +49,26 @@ public enum RecipeValidator {
                     problems.append(RecipeProblem(step: index, message: "Turn on \(action.source.displayName) in Settings to use this step."))
                 }
 
-                define(name, .data, index)
+                let kind = RecipeRunner.kind(of: action)
+
+                if let from = action.from {
+                    needsData(from, index)
+
+                    if case .data(let found?) = defined[from], found != kind {
+                        problems.append(RecipeProblem(step: index, message: "A \(action.name) step needs \(kind.rawValue) from an earlier step. \"\(from)\" is \(found.rawValue) data."))
+                    }
+                }
+
+                define(name, .data(kind), index)
             case .shape(_, let from, let name):
+                var kind: DatasetKind?
+
+                if case .data(let found) = defined[from] {
+                    kind = found
+                }
+
                 needsData(from, index)
-                define(name, .data, index, reuse: from)
+                define(name, .data(kind), index, reuse: from)
             case .ask(_, let with, let name):
                 if with.isEmpty {
                     problems.append(RecipeProblem(step: index, message: "An ask step needs data. Add one name or more to \"with\"."))

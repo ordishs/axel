@@ -39,12 +39,12 @@ public struct RecipeRunner: Sendable {
 
     public static func kind(of action: ReadAction) -> DatasetKind {
         switch action {
-        case .mailList, .mailSearch: return .mail
+        case .mailList, .mailSearch, .mailRead: return .mail
         case .calendarEvents: return .calendar
         case .remindersList: return .reminders
-        case .messagesRecent: return .messages
-        case .whatsappRecent: return .whatsapp
-        case .notesSearch: return .notes
+        case .messagesRecent, .messagesSearch: return .messages
+        case .whatsappRecent, .whatsappSearch: return .whatsapp
+        case .notesSearch, .notesRead: return .notes
         }
     }
 
@@ -54,8 +54,32 @@ public struct RecipeRunner: Sendable {
         return calendar.date(byAdding: .day, value: offset, to: start) ?? start.addingTimeInterval(Double(offset) * 86400)
     }
 
-    func read(_ action: ReadAction, now: Date) async throws -> Dataset {
+    func full(_ action: ReadAction, _ input: Dataset, limit: Int, chars: Int) async throws -> Dataset {
+        var items: [Item] = []
+
+        for var item in input.items.prefix(limit) {
+            if case .mailRead = action, case .number(let id) = item.fields["id"], let message = try await data.mailMessage(id: id, maxChars: chars), message.bodyAvailable {
+                item.fields["preview"] = .text(message.body)
+            }
+
+            if case .notesRead = action, case .text(let id) = item.fields["id"], let note = try await data.note(id: id, maxChars: chars) {
+                item.fields["excerpt"] = .text(note.text)
+            }
+
+            items.append(item)
+        }
+
+        return Dataset(kind: Self.kind(of: action), items: items, unavailable: input.unavailable)
+    }
+
+    func read(_ action: ReadAction, from input: Dataset? = nil, now: Date) async throws -> Dataset {
         switch action {
+        case .mailRead(_, let limit, let chars), .notesRead(_, let limit, let chars):
+            return try await full(action, input ?? Dataset(kind: Self.kind(of: action), items: []), limit: limit, chars: chars)
+        case .messagesSearch(let query, let sinceDays, let limit):
+            return DataMapper.dataset(try await data.searchMessages(query: query, sinceDays: sinceDays, limit: limit), kind: .messages)
+        case .whatsappSearch(let query, let sinceDays, let limit):
+            return DataMapper.dataset(try await data.searchWhatsapp(query: query, sinceDays: sinceDays, limit: limit), kind: .whatsapp)
         case .mailList(let sinceDays, let limit, let unreadOnly, let previewChars):
             return DataMapper.dataset(try await data.mail(MailQuery(sinceDays: sinceDays, limit: limit, unreadOnly: unreadOnly)), previewChars: previewChars)
         case .mailSearch(let query, let sinceDays, let limit, let previewChars):
@@ -146,8 +170,20 @@ public struct RecipeRunner: Sendable {
 
             switch step {
             case .read(let action, let name):
+                var input: Dataset?
+
+                if let from = action.from {
+                    guard let found = datasets[from] else {
+                        fail("read", name, undefined(from))
+
+                        break steps
+                    }
+
+                    input = found
+                }
+
                 do {
-                    let dataset = try await read(action, now: now)
+                    let dataset = try await read(action, from: input, now: now)
 
                     datasets[name] = dataset
                     log("read", name, count: dataset.items.count)
