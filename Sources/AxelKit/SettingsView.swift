@@ -4,18 +4,127 @@ import AxelMCP
 import AxelData
 import SwiftUI
 
-struct PermissionLine: View {
+struct DividedRows: _VariadicView_MultiViewRoot {
+    func body(children: _VariadicView.Children) -> some View {
+        let last = children.last?.id
+
+        ForEach(children) { child in
+            child
+
+            if child.id != last {
+                Divider()
+            }
+        }
+    }
+}
+
+struct SettingsCard<Content: View>: View {
+    let title: String
+    let summary: String
+    var warning = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title.uppercased())
+                    .font(.subheadline.weight(.semibold))
+                    .kerning(0.8)
+                    .foregroundStyle(warning ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+
+                Text(summary)
+                    .font(.callout)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 16)
+
+            VStack(alignment: .leading, spacing: 0) {
+                _VariadicView.Tree(DividedRows()) {
+                    content
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+}
+
+struct SettingRow<Control: View>: View {
+    let title: String
+    let detail: String
+    @ViewBuilder let control: Control
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.medium))
+
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 12)
+
+            control
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+struct NoticeBox: View {
+    let text: String
+    var symbol = "exclamationmark.triangle.fill"
+    var tint = Color.orange
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).foregroundStyle(tint)
+
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .font(.callout)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(tint.opacity(0.45)))
+        .padding(.vertical, 10)
+    }
+}
+
+struct FieldBox: ViewModifier {
+    var width: CGFloat = 260
+
+    func body(content: Content) -> some View {
+        content
+            .textFieldStyle(.plain)
+            .font(.body.monospacedDigit())
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .frame(width: width)
+            .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.primary.opacity(0.14)))
+    }
+}
+
+struct PermissionRow: View {
     let settings: SettingsModel
     let item: PermissionItem
 
     var body: some View {
-        HStack(spacing: 8) {
-            switch item.state {
-            case .granted:
-                Label("\(item.permission.displayName): allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            case .denied, .notAsked:
-                Label("\(item.permission.displayName): not allowed. \(item.neededBy.map(\.displayName).joined(separator: ", ")) cannot work without it.", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+        let users = item.neededBy.map(\.displayName).joined(separator: ", ")
+
+        SettingRow(title: item.permission.displayName, detail: item.state == .granted ? "Allowed. \(users) can read data." : "Not allowed. \(users) cannot work without it.") {
+            if item.state == .granted {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).imageScale(.large)
+            } else {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
 
                 Button("Grant…") {
                     Task {
@@ -26,23 +135,38 @@ struct PermissionLine: View {
                 }
             }
         }
-        .font(.callout)
     }
 }
 
 struct SourcesSection: View {
     let settings: SettingsModel
 
-    static let sources: [Source] = [.mail, .calendar, .reminders, .messages, .whatsapp, .notes, .contacts]
+    static let sources: [(Source, String)] = [
+        (.mail, "Mail in the Apple Mail app: sender, subject, date and text."),
+        (.calendar, "Events in the Calendar app."),
+        (.reminders, "Open reminders in the Reminders app."),
+        (.messages, "iMessage and SMS in the Messages app."),
+        (.whatsapp, "Chats in the WhatsApp app on this Mac."),
+        (.notes, "Notes in the Notes app."),
+        (.contacts, "Replace a phone number or an address with the name from your contacts."),
+    ]
 
     var body: some View {
-        Section("Sources") {
-            ForEach(Self.sources, id: \.self) { source in
-                Toggle(source == .contacts ? "Show contact names" : source.displayName, isOn: Binding(get: { settings.isOn(source) }, set: { settings.setSource(source, on: $0) }))
+        SettingsCard(title: "Sources", summary: "The data that recipes can read. A source that is off is never read.") {
+            ForEach(Self.sources, id: \.0) { source, detail in
+                SettingRow(title: source == .contacts ? "Show contact names" : source.displayName, detail: detail) {
+                    Toggle("", isOn: Binding(get: { settings.isOn(source) }, set: { settings.setSource(source, on: $0) }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
             }
+        }
 
-            ForEach(settings.permissionItems, id: \.permission) { item in
-                PermissionLine(settings: settings, item: item)
+        if !settings.permissionItems.isEmpty {
+            SettingsCard(title: "Permissions", summary: "macOS asks for your permission before Axel can read a source. You can change a permission in System Settings.") {
+                ForEach(settings.permissionItems, id: \.permission) { item in
+                    PermissionRow(settings: settings, item: item)
+                }
             }
         }
     }
@@ -75,47 +199,41 @@ struct ModelSection: View {
     }
 
     var body: some View {
-        @Bindable var settings = settings
-
-        Section("Model") {
-            Picker("Axel uses", selection: Binding(get: { settings.usesExternal }, set: { external in
-                if external {
-                    settings.requestSaveExternal(confirmed: false)
-                } else {
-                    settings.useBuiltIn()
+        SettingsCard(title: "Model", summary: "The model writes the text of a result. A model in Axel keeps all data on this Mac.") {
+            SettingRow(title: "Axel uses", detail: "Built in: Axel runs the model itself. External: Axel sends the data to the server in the next section.") {
+                Picker("", selection: Binding(get: { settings.usesExternal }, set: { external in
+                    if external {
+                        settings.requestSaveExternal(confirmed: false)
+                    } else {
+                        settings.useBuiltIn()
+                    }
+                })) {
+                    Text("Built in").tag(false)
+                    Text("External").tag(true)
                 }
-            })) {
-                Text("A model in Axel (built in)").tag(false)
-                Text("An external model server").tag(true)
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .fixedSize()
             }
-            .pickerStyle(.radioGroup)
 
             if settings.models.isEmpty {
-                Text("No model is on this Mac yet.").foregroundStyle(.secondary)
+                SettingRow(title: "No model is on this Mac yet", detail: "Download the recommended model, or add a folder that has MLX models.") {
+                    EmptyView()
+                }
             }
 
             ForEach(settings.models) { model in
-                HStack {
-                    Image(systemName: settings.chosenModelID == model.id && !settings.usesExternal ? "largecircle.fill.circle" : "circle")
-                        .foregroundStyle(settings.chosenModelID == model.id && !settings.usesExternal ? Color.accentColor : .secondary)
+                let chosen = settings.chosenModelID == model.id && !settings.usesExternal
 
-                    VStack(alignment: .leading) {
-                        Text(model.name)
-
-                        Text("\(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)) · \(supportText(model.support))\(model.writable ? "" : " · \(model.url.deletingLastPathComponent().path)")")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    if case .notSupported = model.support {
+                SettingRow(title: model.name, detail: "\(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)) · \(supportText(model.support))\(model.writable ? "" : " · \(model.url.deletingLastPathComponent().path)")") {
+                    if chosen {
+                        Label("In use", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    } else if case .notSupported = model.support {
                         EmptyView()
                     } else {
                         Button("Use") {
                             settings.chooseBuiltIn(model)
                         }
-                        .disabled(settings.chosenModelID == model.id && !settings.usesExternal)
                     }
                 }
             }
@@ -129,49 +247,104 @@ struct ModelSection: View {
                     } currentValueLabel: {
                         Text("\(ByteCountFormatter.string(fromByteCount: progress?.doneBytes ?? 0, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: progress?.totalBytes ?? 0, countStyle: .file))")
                     }
+                    .padding(.vertical, 10)
                 } else {
-                    Button("Download \(entry.folderName) (\(String(format: "%.1f", entry.sizeGB)) GB)") {
-                        Task { await settings.downloadRecommended() }
+                    SettingRow(title: "Recommended model", detail: "\(entry.folderName), \(String(format: "%.1f", entry.sizeGB)) GB. This download is the only time Axel uses the internet.") {
+                        Button("Download") {
+                            Task { await settings.downloadRecommended() }
+                        }
                     }
                 }
             } else if settings.recommended == nil {
-                Text("This Mac has less than 16 GB of memory. Axel needs 16 GB to run a model on this Mac. You can use an external model.")
-                    .foregroundStyle(.secondary)
+                NoticeBox(text: "This Mac has less than 16 GB of memory. Axel needs 16 GB to run a model on this Mac. You can use an external model.")
             }
 
             if let error = settings.downloadError {
-                Label(error, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+                NoticeBox(text: error, symbol: "xmark.octagon.fill", tint: .red)
             }
 
-            LabeledContent("Model folders") {
-                VStack(alignment: .trailing, spacing: 4) {
-                    ForEach(settings.app.settings.modelFolders, id: \.self) { folder in
-                        HStack {
-                            Text(folder).font(.callout).textSelection(.enabled)
+            SettingRow(title: "Model folders", detail: "Axel looks for models in these folders. It only reads a folder that you add, and never changes or deletes files there.") {
+                Button("Add Folder…", action: chooseFolder)
+            }
 
-                            Button {
-                                settings.removeFolder(folder)
+            ForEach(settings.app.settings.modelFolders, id: \.self) { folder in
+                HStack {
+                    Image(systemName: "folder").foregroundStyle(.secondary)
 
-                                Task { await settings.refresh() }
-                            } label: {
-                                Image(systemName: "minus.circle")
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Remove the folder \(folder) from the list")
-                        }
+                    Text(folder).font(.callout.monospaced()).textSelection(.enabled)
+
+                    Spacer()
+
+                    Button {
+                        settings.removeFolder(folder)
+
+                        Task { await settings.refresh() }
+                    } label: {
+                        Image(systemName: "minus.circle")
                     }
-
-                    Button("Add Folder…", action: chooseFolder)
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove the folder \(folder) from the list")
                 }
+                .padding(.vertical, 8)
             }
-
-            Text("Axel only reads a folder that you add. It never changes or deletes files there.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
         }
 
-        Section("External model server") {
-            ExternalServerForm(settings: settings)
+        SettingsCard(title: "External model server", summary: "Optional. Use a model that another program serves, for example oMLX, Ollama or LM Studio. Axel is the client. It does not share its own model.") {
+            ExternalServerRows(settings: settings)
+        }
+    }
+}
+
+struct ExternalServerRows: View {
+    let settings: SettingsModel
+
+    var body: some View {
+        @Bindable var settings = settings
+
+        SettingRow(title: "Address", detail: "The address of the server in the OpenAI format. An address on this Mac starts with http://127.0.0.1.") {
+            TextField("", text: $settings.pendingExternal.address, prompt: Text("http://127.0.0.1:8000/v1").foregroundStyle(.tertiary)).modifier(FieldBox())
+        }
+
+        SettingRow(title: "Model name", detail: "The name of the model as the server lists it.") {
+            TextField("", text: $settings.pendingExternal.model).modifier(FieldBox())
+        }
+
+        SettingRow(title: "Key", detail: "Optional. Axel keeps the key in the macOS Keychain, not in a file.") {
+            SecureField("", text: $settings.pendingKey).modifier(FieldBox())
+        }
+
+        SettingRow(title: "Context size", detail: "The number of tokens that the model accepts in one request. Axel cuts the data to fit.") {
+            TextField("", value: $settings.pendingExternal.contextTokens, format: .number.grouping(.never)).modifier(FieldBox(width: 120))
+        }
+
+        if settings.needsRemoteConfirmation, case .remote(let host) = settings.pendingPrivacy {
+            NoticeBox(text: "This address is on another machine. Your data goes to \(host).")
+        }
+
+        SettingRow(title: "Test and save", detail: settings.testResult ?? "Test sends one short request. Save and use makes this server the model of Axel.") {
+            Button(settings.testing ? "Testing…" : "Test") {
+                Task { await settings.testExternal() }
+            }
+            .disabled(settings.testing)
+
+            Button("Save and use") {
+                settings.requestSaveExternal(confirmed: false)
+            }
+        }
+        .confirmationDialog("Send your data to \(settings.confirmHost ?? "")?", isPresented: Binding(get: { settings.confirmHost != nil }, set: { if !$0 { settings.confirmHost = nil } })) {
+            Button("Send data to \(settings.confirmHost ?? "")", role: .destructive) {
+                settings.requestSaveExternal(confirmed: true)
+            }
+
+            Button("Cancel", role: .cancel) {
+                settings.confirmHost = nil
+            }
+        } message: {
+            Text(SettingsError.needsConfirmation(host: settings.confirmHost ?? "").message)
+        }
+
+        if let error = settings.externalError {
+            NoticeBox(text: error, symbol: "xmark.octagon.fill", tint: .red)
         }
     }
 }
@@ -272,7 +445,6 @@ struct McpWarningSheet: View {
 struct McpSection: View {
     let settings: SettingsModel
     @State private var portText = ""
-    @State private var showActivity = false
 
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
@@ -281,23 +453,29 @@ struct McpSection: View {
 
     var body: some View {
         @Bindable var settings = settings
+        let on = settings.app.settings.mcpEnabled
 
-        Section {
-            Toggle("Let other apps on this Mac read your data (MCP)", isOn: Binding(get: { settings.app.settings.mcpEnabled }, set: { on in Task { await settings.setMcp(on: on) } }))
+        SettingsCard(title: "Advanced: access for other apps", summary: "Off unless you turn it on. Most users do not need it. It lets a local agent, for example localcode, read your Mac data through Axel (MCP).", warning: on) {
+            SettingRow(title: "Let other apps read your data", detail: "An app on this Mac with a token can read and search the sources that are on. Access is read only.") {
+                Toggle("", isOn: Binding(get: { on }, set: { value in Task { await settings.setMcp(on: value) } }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
 
-            if settings.app.settings.mcpEnabled {
-                Label("Other apps with a token can read your data through Axel. Axel cannot control what they do with it.", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+            if on {
+                NoticeBox(text: "Other apps with a token can read your data through Axel. Axel cannot control what they do with it.")
 
-                LabeledContent("Status") {
-                    Text(settings.mcpStatusText).textSelection(.enabled)
+                SettingRow(title: "Status", detail: "The address that an app uses to connect. Only this Mac can reach it.") {
+                    Text(settings.mcpStatusText)
+                        .font(.callout.monospaced())
+                        .multilineTextAlignment(.trailing)
+                        .textSelection(.enabled)
                 }
 
-                HStack {
-                    TextField("Port", text: $portText, prompt: Text(String(settings.app.settings.mcpPort)))
-                        .frame(maxWidth: 160)
+                SettingRow(title: "Port", detail: settings.mcpPortError ?? "A number from 1024 to 65535. Change it only if another app uses this port.") {
+                    TextField("", text: $portText, prompt: Text(String(settings.app.settings.mcpPort)).foregroundStyle(.tertiary)).modifier(FieldBox(width: 90))
 
-                    Button("Change port") {
+                    Button("Change") {
                         Task {
                             await settings.setMcpPort(Int(portText.trimmingCharacters(in: .whitespaces)) ?? -1)
 
@@ -307,43 +485,25 @@ struct McpSection: View {
                         }
                     }
                     .disabled(portText.isEmpty)
-
-                    if let error = settings.mcpPortError {
-                        Text(error).font(.callout).foregroundStyle(.red)
-                    }
                 }
 
-                ForEach(settings.mcpClients, id: \.name) { client in
-                    HStack {
-                        Image(systemName: "key.fill").foregroundStyle(.secondary)
-                        Text(client.name)
-                        Text("since \(client.created.formatted(date: .abbreviated, time: .omitted))").foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Remove", role: .destructive) { settings.removeMcpClient(client.name) }
-                    }
-                }
+                SettingRow(title: "New client", detail: settings.mcpClientError ?? "Each app gets its own token. Enter the name of the app, for example localcode.") {
+                    TextField("", text: $settings.newClientName, prompt: Text("localcode").foregroundStyle(.tertiary)).modifier(FieldBox(width: 160))
 
-                HStack {
-                    TextField("New client", text: $settings.newClientName, prompt: Text("Name of the app, for example localcode"))
-
-                    Button("Add client") { settings.addMcpClient() }
+                    Button("Add") { settings.addMcpClient() }
                         .disabled(settings.newClientName.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-
-                if let error = settings.mcpClientError {
-                    Text(error).font(.callout).foregroundStyle(.red)
                 }
 
                 if let token = settings.newClientToken, let config = settings.newClientConfig {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Copy the token now. Axel does not show it again.").font(.callout.bold())
+                        Text("Copy the token now. Axel does not show it again.").font(.body.weight(.medium))
 
                         Text(config)
                             .font(.callout.monospaced())
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                            .padding(9)
+                            .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 7))
 
                         HStack {
                             Button("Copy configuration") { copy(config) }
@@ -352,37 +512,36 @@ struct McpSection: View {
                             Button("Done") { settings.dismissNewClient() }
                         }
                     }
+                    .padding(.vertical, 10)
                 }
 
-                DisclosureGroup("Activity", isExpanded: $showActivity) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        if settings.mcpActivity.isEmpty {
-                            Text("No app used the access yet.").foregroundStyle(.secondary)
-                        }
-
-                        ForEach(Array(settings.mcpActivity.enumerated()), id: \.offset) { _, entry in
-                            Text(SettingsModel.activityLine(entry))
-                                .foregroundStyle(entry.outcome == .ok ? .secondary : .primary)
-                                .textSelection(.enabled)
-                        }
-
-                        HStack {
-                            Button("Refresh") { settings.refreshMcpActivity() }
-                            Button("Clear") { settings.clearMcpActivity() }
-                        }
-                        .padding(.top, 4)
+                ForEach(settings.mcpClients, id: \.name) { client in
+                    SettingRow(title: client.name, detail: "Has a token since \(client.created.formatted(date: .abbreviated, time: .omitted)). Remove it to stop the access of this app.") {
+                        Button("Remove", role: .destructive) { settings.removeMcpClient(client.name) }
                     }
-                    .font(.callout.monospacedDigit())
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .onChange(of: showActivity) { _, open in
-                    if open { settings.refreshMcpActivity() }
+
+                SettingRow(title: "Activity", detail: "The last 50 reads by other apps: time, app, tool and number of items. Axel does not record the data.") {
+                    Button("Refresh") { settings.refreshMcpActivity() }
+                    Button("Clear") { settings.clearMcpActivity() }
                 }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    if settings.mcpActivity.isEmpty {
+                        Text("No app used the access yet.").foregroundStyle(.secondary)
+                    }
+
+                    ForEach(Array(settings.mcpActivity.enumerated()), id: \.offset) { _, entry in
+                        Text(SettingsModel.activityLine(entry))
+                            .foregroundStyle(entry.outcome == .ok ? .secondary : .primary)
+                            .textSelection(.enabled)
+                    }
+                }
+                .font(.callout.monospaced())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 10)
+                .task { settings.refreshMcpActivity() }
             }
-        } header: {
-            Text("Advanced: access for other apps")
-        } footer: {
-            Text("This is off unless you turn it on. Most users do not need it. It lets a local agent, for example localcode, use Axel to read your Mac data.")
         }
         .sheet(isPresented: Binding(get: { settings.showMcpWarning }, set: { open in if !open { settings.showMcpWarning = false } })) {
             McpWarningSheet(settings: settings)
@@ -398,25 +557,41 @@ public struct SettingsView: View {
     }
 
     public var body: some View {
-        Form {
-            SourcesSection(settings: settings)
-            ModelSection(settings: settings)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                SourcesSection(settings: settings)
+                ModelSection(settings: settings)
 
-            Section("Results") {
-                Stepper("Keep results for \(settings.app.settings.retentionDays) days", value: Binding(get: { settings.app.settings.retentionDays }, set: { settings.setRetention(days: $0) }), in: 1...365)
+                SettingsCard(title: "Results", summary: "Where Axel keeps the output of your recipes.") {
+                    SettingRow(title: "Keep results", detail: "Axel deletes a result that is older than this number of days.") {
+                        Text("\(settings.app.settings.retentionDays) days").monospacedDigit()
+
+                        Stepper("", value: Binding(get: { settings.app.settings.retentionDays }, set: { settings.setRetention(days: $0) }), in: 1...365)
+                            .labelsHidden()
+                    }
+                }
+
+                SettingsCard(title: "General", summary: "How Axel starts.") {
+                    SettingRow(title: "Start Axel at login", detail: "Axel runs a scheduled recipe only while it is open.") {
+                        Toggle("", isOn: Binding(get: { settings.loginItemEnabled }, set: { settings.setLoginItem($0) }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+                }
+
+                SettingsCard(title: "Network", summary: "What Axel sends and receives on the internet.") {
+                    SettingRow(title: "Model download", detail: "Axel uses the internet for one thing: the model download. Your data is not part of it.") {
+                        Image(systemName: "lock.fill").foregroundStyle(.secondary)
+                    }
+                }
+
+                McpSection(settings: settings)
             }
-
-            Section("General") {
-                Toggle("Start Axel at login", isOn: Binding(get: { settings.loginItemEnabled }, set: { settings.setLoginItem($0) }))
-            }
-
-            Section("Network") {
-                Text("Axel uses the internet for one thing: the model download. Your data is not part of it.")
-            }
-
-            McpSection(settings: settings)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 20)
+            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
         .navigationTitle("Settings")
         .task {
             settings.loadSavedExternal()
