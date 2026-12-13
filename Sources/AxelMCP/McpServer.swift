@@ -27,10 +27,13 @@ public final class McpServer: @unchecked Sendable {
     private var listener: NWListener?
     private var boundPort: UInt16 = 0
 
-    public init(handler: McpHandler, clients: McpClientStore, port: UInt16) {
+    private let receiveTimeout: TimeInterval
+
+    public init(handler: McpHandler, clients: McpClientStore, port: UInt16, receiveTimeout: TimeInterval = 30) {
         self.handler = handler
         self.clients = clients
         self.requestedPort = port
+        self.receiveTimeout = receiveTimeout
     }
 
     public var port: UInt16 { boundPort }
@@ -86,7 +89,7 @@ public final class McpServer: @unchecked Sendable {
         connection.start(queue: queue)
 
         let timeout = DispatchWorkItem { connection.cancel() }
-        queue.asyncAfter(deadline: .now() + 30, execute: timeout)
+        queue.asyncAfter(deadline: .now() + receiveTimeout, execute: timeout)
 
         receive(connection, buffer: Data(), timeout: timeout)
     }
@@ -123,6 +126,8 @@ public final class McpServer: @unchecked Sendable {
             case .invalid(let status):
                 self.respond(connection, status: status, body: nil, timeout: timeout)
             case .request(let request):
+                timeout.cancel()
+
                 Task {
                     let result = await self.route(request)
                     self.respond(connection, status: result.status, body: result.body, headers: result.headers, timeout: timeout)

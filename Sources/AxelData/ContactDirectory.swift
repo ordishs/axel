@@ -52,6 +52,7 @@ public final class ContactDirectory: @unchecked Sendable {
     private let provider: ContactsProviding
     private let lock = NSLock()
     private var cached: (at: Date, byKey: [String: String])?
+    private var failed: (at: Date, error: Error)?
 
     public init(provider: ContactsProviding) {
         self.provider = provider
@@ -78,9 +79,22 @@ public final class ContactDirectory: @unchecked Sendable {
             return cached.byKey
         }
 
-        var byKey: [String: String] = [:]
+        if let failed = lock.withLock({ failed }), now.timeIntervalSince(failed.at) < 60 {
+            throw failed.error
+        }
 
-        for person in try provider.all() {
+        var byKey: [String: String] = [:]
+        let people: [(name: String, handles: [String])]
+
+        do {
+            people = try provider.all()
+        } catch {
+            lock.withLock { failed = (now, error) }
+
+            throw error
+        }
+
+        for person in people {
             for handle in person.handles {
                 if let key = Self.handleKey(handle), byKey[key] == nil {
                     byKey[key] = person.name
@@ -88,7 +102,10 @@ public final class ContactDirectory: @unchecked Sendable {
             }
         }
 
-        lock.withLock { cached = (now, byKey) }
+        lock.withLock {
+            cached = (now, byKey)
+            failed = nil
+        }
 
         return byKey
     }

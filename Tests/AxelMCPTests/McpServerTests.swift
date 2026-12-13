@@ -154,4 +154,45 @@ final class McpServerTests: XCTestCase {
             XCTFail("the server is stopped")
         } catch {}
     }
+
+    func testAToolCallThatTakesLongerThanTheReceiveTimeoutStillGetsItsReply() async throws {
+        let data = mcpData()
+
+        data.mailDelay = 1.2
+
+        let box = McpToolbox(data: data, enabled: { Set(Source.allCases) }, clock: TestClock(now: mcpNow), calendar: mcpCalendar())
+        let slow = McpServer(handler: McpHandler(toolbox: box, log: McpLog(url: nil), clock: TestClock(now: mcpNow)), clients: clients, port: 0, receiveTimeout: 0.4)
+        let slowPort = try await slow.start()
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(slowPort)/mcp")!)
+
+        request.httpMethod = "POST"
+        request.httpBody = Data(#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"mail_list"}}"#.utf8)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (body, response) = try await URLSession.shared.data(for: request)
+
+        XCTAssertEqual((response as! HTTPURLResponse).statusCode, 200)
+        XCTAssertTrue(String(decoding: body, as: UTF8.self).contains("Invoice 42"))
+
+        slow.stop()
+    }
+
+    func testAClientThatSendsNothingIsDroppedAfterTheReceiveTimeout() async throws {
+        let box = McpToolbox(data: mcpData(), enabled: { Set(Source.allCases) }, clock: TestClock(now: mcpNow), calendar: mcpCalendar())
+        let quick = McpServer(handler: McpHandler(toolbox: box, log: McpLog(url: nil), clock: TestClock(now: mcpNow)), clients: clients, port: 0, receiveTimeout: 0.3)
+        let quickPort = try await quick.start()
+        let task = URLSession.shared.streamTask(withHostName: "127.0.0.1", port: Int(quickPort))
+
+        task.resume()
+        try await task.write(Data("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:\(quickPort)\r\n".utf8), timeout: 5)
+
+        let began = Date()
+        let (data, end) = try await task.readData(ofMinLength: 1, maxLength: 1000, timeout: 5)
+
+        XCTAssertTrue(end)
+        XCTAssertEqual(data?.count ?? 0, 0)
+        XCTAssertLessThan(Date().timeIntervalSince(began), 3)
+
+        quick.stop()
+    }
 }

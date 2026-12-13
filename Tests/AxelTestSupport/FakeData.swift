@@ -11,6 +11,7 @@ public final class FakeData: DataReading, @unchecked Sendable {
     public var mailMessages: [Int: MailMessage] = [:]
     public var fullNotes: [String: Note] = [:]
     public var failNoteRead = false
+    public var mailDelay: TimeInterval = 0
     public var errors: [Source: DataError] = [:]
 
     private let lock = NSLock()
@@ -33,6 +34,10 @@ public final class FakeData: DataReading, @unchecked Sendable {
     public func mail(_ query: MailQuery) async throws -> [MailItem] {
         lock.withLock { seenQueries.append(query) }
         try check(.mail)
+
+        if mailDelay > 0 {
+            try await Task.sleep(nanoseconds: UInt64(mailDelay * 1_000_000_000))
+        }
 
         return Array(mailItems.prefix(query.limit))
     }

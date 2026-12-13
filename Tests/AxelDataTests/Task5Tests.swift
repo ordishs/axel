@@ -32,7 +32,35 @@ final class RemindersFilterTests: XCTestCase {
     }
 }
 
+final class DeniedContacts: ContactsProviding, @unchecked Sendable {
+    struct Denied: Error {}
+
+    private let lock = NSLock()
+    private var count = 0
+
+    var calls: Int { lock.withLock { count } }
+
+    func requestAccess() async throws -> Bool { false }
+
+    func all() throws -> [(name: String, handles: [String])] {
+        lock.withLock { count += 1 }
+
+        throw Denied()
+    }
+}
+
 final class ContactDirectoryTests: XCTestCase {
+    func testAFailedContactReadIsNotRepeatedForEachLookup() {
+        let provider = DeniedContacts()
+        let directory = ContactDirectory(provider: provider)
+
+        for index in 0..<500 {
+            XCTAssertThrowsError(try directory.displayName(forHandle: "+4477009\(String(format: "%05d", index))"))
+        }
+
+        XCTAssertEqual(provider.calls, 1)
+    }
+
     func testHandleKeyMatchesPhoneFormats() {
         let keys = ["+44 7700 900123", "07700900123", "(0)7700-900123", "+447700900123"].map(ContactDirectory.handleKey)
 
