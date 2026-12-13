@@ -29,7 +29,7 @@ public struct RecipeRunner: Sendable {
         return formatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 
-    static func reason(_ error: Error) -> String {
+    public static func reason(_ error: Error) -> String {
         switch error {
         case DataError.permissionMissing(let permission): return "Axel does not have the \(permission.displayName) permission."
         case DataError.unavailable(_, let reason): return reason

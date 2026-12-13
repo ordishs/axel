@@ -34,8 +34,12 @@ let package = Package(
             ]
         ),
         .target(
+            name: "AxelMCP",
+            dependencies: ["AxelCore", "AxelData"]
+        ),
+        .target(
             name: "AxelKit",
-            dependencies: ["AxelCore", "AxelData", "AxelMLX"]
+            dependencies: ["AxelCore", "AxelData", "AxelMLX", "AxelMCP"]
         ),
         .executableTarget(
             name: "Axel",
@@ -49,6 +53,7 @@ let package = Package(
         ),
         .testTarget(name: "AxelDataTests", dependencies: ["AxelData", "AxelTestSupport"]),
         .testTarget(name: "AxelCoreTests", dependencies: ["AxelCore", "AxelTestSupport"]),
+        .testTarget(name: "AxelMCPTests", dependencies: ["AxelMCP", "AxelTestSupport"]),
         .testTarget(name: "AxelMLXTests", dependencies: ["AxelMLX", "AxelTestSupport"]),
         .testTarget(name: "AxelKitTests", dependencies: ["AxelKit", "AxelTestSupport"]),
     ],
