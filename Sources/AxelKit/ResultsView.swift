@@ -28,7 +28,24 @@ struct ResultBody: View {
                     add("\n\n", .system(size: 6))
                 }
 
-                add(item, .body.monospacedDigit())
+                var styled = Presentation.inline(item)
+
+                for run in styled.runs {
+                    let intent = run.inlinePresentationIntent ?? []
+                    var font = intent.contains(.code) ? Font.body.monospaced() : Font.body.monospacedDigit()
+
+                    if intent.contains(.stronglyEmphasized) {
+                        font = font.bold()
+                    }
+
+                    if intent.contains(.emphasized) {
+                        font = font.italic()
+                    }
+
+                    styled[run.range].font = font
+                }
+
+                output.append(styled)
             }
         }
 

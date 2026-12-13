@@ -187,7 +187,7 @@ import Observation
             _ = try resultStore.purge(olderThanDays: settings.retentionDays, now: clock.now)
             refreshResults()
 
-            let body = outcome.state == .failed ? "Failed: \(outcome.failure ?? "")" : String(outcome.text.prefix(200))
+            let body = outcome.state == .failed ? "Failed: \(outcome.failure ?? "")" : String(Presentation.plain(outcome.text).prefix(200))
 
             await notifier.post(title: outcome.recipeName, body: body, resultID: saved.id)
         } catch {

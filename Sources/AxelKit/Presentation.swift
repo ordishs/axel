@@ -18,22 +18,91 @@ public enum Presentation {
         return letters.count >= 4 && line.count <= 60 && !letters.contains(where: \.isLowercase)
     }
 
+    public static func inline(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
+
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
+    public static func plain(_ text: String) -> String {
+        resultSections(text)
+            .flatMap { section in (section.heading.map { [$0] } ?? []) + section.items.map { String(inline($0).characters) } }
+            .joined(separator: "\n")
+    }
+
+    static func isRule(_ line: String) -> Bool {
+        let marks = line.filter { !$0.isWhitespace }
+
+        return marks.count >= 3 && Set(marks).count == 1 && "-*_".contains(marks.first ?? " ")
+    }
+
+    static func headingText(_ text: String) -> String {
+        var out = text.trimmingCharacters(in: .whitespaces)
+
+        if out.hasPrefix("**"), out.hasSuffix("**"), out.count > 4 {
+            out = String(out.dropFirst(2).dropLast(2))
+        }
+
+        if out.hasSuffix(":") {
+            out = String(out.dropLast())
+        }
+
+        return out.trimmingCharacters(in: .whitespaces)
+    }
+
+    static func markdownHeading(_ line: String) -> String? {
+        let hashes = line.prefix { $0 == "#" }.count
+
+        if (1...6).contains(hashes), line.dropFirst(hashes).first == " " {
+            return headingText(String(line.dropFirst(hashes)))
+        }
+
+        if line.hasPrefix("**"), line.hasSuffix("**"), line.count > 4, !line.dropFirst(2).dropLast(2).contains("**") {
+            return headingText(line)
+        }
+
+        return nil
+    }
+
+    static func bullet(_ line: String) -> String? {
+        if let first = line.first, "*-+•".contains(first), line.dropFirst().first?.isWhitespace == true {
+            return "• " + line.dropFirst().trimmingCharacters(in: .whitespaces)
+        }
+
+        let digits = line.prefix { $0.isASCII && $0.isNumber }
+        let rest = line.dropFirst(digits.count)
+
+        if (1...3).contains(digits.count), let mark = rest.first, ".)".contains(mark), rest.dropFirst().first?.isWhitespace == true {
+            return "\(digits). " + rest.dropFirst().trimmingCharacters(in: .whitespaces)
+        }
+
+        return nil
+    }
+
     public static func resultSections(_ text: String) -> [ResultSection] {
         var sections: [ResultSection] = []
 
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
 
-            if line.isEmpty {
+            if line.isEmpty || isRule(line) {
                 continue
             }
 
-            if isHeading(line) {
+            if let heading = markdownHeading(line) {
+                sections.append(ResultSection(heading: heading, items: []))
+
+                continue
+            }
+
+            let item = bullet(line)
+
+            if item == nil, isHeading(line) {
                 sections.append(ResultSection(heading: line, items: []))
             } else if sections.isEmpty {
-                sections.append(ResultSection(heading: nil, items: [line]))
+                sections.append(ResultSection(heading: nil, items: [item ?? line]))
             } else {
-                sections[sections.count - 1].items.append(line)
+                sections[sections.count - 1].items.append(item ?? line)
             }
         }
 

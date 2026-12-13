@@ -76,4 +76,60 @@ final class PresentationTests: XCTestCase {
     func testResultSectionsOfEmptyTextAreEmpty() {
         XCTAssertEqual(Presentation.resultSections(" \n\n"), [])
     }
+
+    func testMarkdownBulletsBecomeDotItems() {
+        let text = "*   **System Alert:** The job failed.\n- plain *item*\n+ third\n1. first step\n2) second step"
+
+        XCTAssertEqual(Presentation.resultSections(text), [
+            ResultSection(heading: nil, items: ["• **System Alert:** The job failed.", "• plain *item*", "• third", "1. first step", "2. second step"]),
+        ])
+    }
+
+    func testMarkdownHeadingsBecomeHeadings() {
+        let text = "## Needs a reply\n- Ann asks for the report\n\n**Later**\nNothing.\n\n### **FYI:**\nOne note."
+
+        XCTAssertEqual(Presentation.resultSections(text), [
+            ResultSection(heading: "Needs a reply", items: ["• Ann asks for the report"]),
+            ResultSection(heading: "Later", items: ["Nothing."]),
+            ResultSection(heading: "FYI", items: ["One note."]),
+        ])
+    }
+
+    func testALineWithBoldAtTheStartIsNotAHeading() {
+        XCTAssertEqual(Presentation.resultSections("**Security:** check the password."), [
+            ResultSection(heading: nil, items: ["**Security:** check the password."]),
+        ])
+    }
+
+    func testRuleLinesAreDropped() {
+        XCTAssertEqual(Presentation.resultSections("One\n---\n***\nTwo"), [ResultSection(heading: nil, items: ["One", "Two"])])
+    }
+
+    func testInlineMarkdownIsStyledAndMarkersAreRemoved() {
+        let styled = Presentation.inline("• **System Alert:** An *error* in `run.sh`, see [the log](https://example.org/log).")
+
+        XCTAssertEqual(String(styled.characters), "• System Alert: An error in run.sh, see the log.")
+
+        let bold = styled.runs.filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }.map { String(styled[$0.range].characters) }
+        let italic = styled.runs.filter { $0.inlinePresentationIntent?.contains(.emphasized) == true }.map { String(styled[$0.range].characters) }
+        let code = styled.runs.filter { $0.inlinePresentationIntent?.contains(.code) == true }.map { String(styled[$0.range].characters) }
+
+        XCTAssertEqual(bold, ["System Alert:"])
+        XCTAssertEqual(italic, ["error"])
+        XCTAssertEqual(code, ["run.sh"])
+        XCTAssertEqual(styled.runs.compactMap(\.link).first?.absoluteString, "https://example.org/log")
+    }
+
+    func testInlineKeepsTextThatIsNotMarkdown() {
+        XCTAssertEqual(String(Presentation.inline("2 * 3 = 6, a_b_c and 5 < 6 > 4").characters), "2 * 3 = 6, a_b_c and 5 < 6 > 4")
+        XCTAssertEqual(String(Presentation.inline("Cost: **unfinished").characters), "Cost: **unfinished")
+    }
+
+    func testPlainTextHasNoMarkdownMarkers() {
+        let text = "## Needs a reply\n*   **System Alert:** The job *failed*.\n\n---\nPlain line."
+
+        XCTAssertEqual(Presentation.plain(text), "Needs a reply\n• System Alert: The job failed.\nPlain line.")
+        XCTAssertEqual(Presentation.plain("One line."), "One line.")
+        XCTAssertEqual(Presentation.plain(""), "")
+    }
 }
