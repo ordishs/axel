@@ -207,6 +207,89 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(Presentation.notificationButton(.denied), "Open System Settings…")
     }
 
+    private func sinceRecipe() -> Recipe {
+        Recipe(name: "Since", trigger: .manual, steps: [
+            .read(.sinceLastRun(.mailList(sinceDays: 7, limit: 10, unreadOnly: false, previewChars: 100)), as: "mail"),
+            .read(.mailList(sinceDays: 4, limit: 10, unreadOnly: false, previewChars: 100), as: "plain"),
+            .ask(text: "Sum", with: ["mail", "plain"], as: "answer"),
+            .show("answer"),
+        ])
+    }
+
+    func testACompletedRunRemembersTheReadTimeAndTheNextRunUsesIt() async throws {
+        let parts = make(ScriptedModel(replies: [.success("one"), .success("two")]))
+
+        await parts.app.start()
+
+        let id = try parts.app.save(sinceRecipe(), replacing: nil)
+
+        await parts.app.runNow(id)
+
+        XCTAssertEqual(parts.data.mailQueries.map(\.sinceDays), [7, 4])
+        XCTAssertEqual(try ReadStateStore(paths: parts.paths).times(for: id), ["mail": now])
+
+        await parts.app.runNow(id)
+
+        XCTAssertEqual(parts.data.mailQueries.map(\.sinceDays), [7, 4, 1, 4])
+        XCTAssertEqual(parts.app.results.count, 2)
+    }
+
+    func testAFailedRunDoesNotMoveTheReadTime() async throws {
+        let parts = make(ScriptedModel(replies: [.failure(.unreachable("10.0.0.5")), .success("two")]))
+
+        await parts.app.start()
+
+        let id = try parts.app.save(sinceRecipe(), replacing: nil)
+
+        await parts.app.runNow(id)
+
+        XCTAssertEqual(parts.app.results.first?.outcome.state, .failed)
+        XCTAssertEqual(try ReadStateStore(paths: parts.paths).times(for: id), [:])
+
+        await parts.app.runNow(id)
+
+        XCTAssertEqual(parts.data.mailQueries.map(\.sinceDays), [7, 4, 7, 4])
+        XCTAssertEqual(try ReadStateStore(paths: parts.paths).times(for: id), ["mail": now])
+    }
+
+    func testAReadThatFailsDoesNotMoveItsReadTime() async throws {
+        let parts = make()
+
+        await parts.app.start()
+
+        let id = try parts.app.save(sinceRecipe(), replacing: nil)
+
+        parts.data.errors[.mail] = .permissionMissing(.fullDiskAccess)
+        await parts.app.runNow(id)
+
+        XCTAssertEqual(parts.app.results.first?.outcome.state, .completedWithProblems)
+        XCTAssertEqual(try ReadStateStore(paths: parts.paths).times(for: id), [:])
+    }
+
+    func testADeletedRecipeLosesItsReadTimes() async throws {
+        let parts = make()
+
+        await parts.app.start()
+
+        let id = try parts.app.save(sinceRecipe(), replacing: nil)
+
+        await parts.app.runNow(id)
+        try parts.app.deleteRecipe(id)
+
+        XCTAssertEqual(try ReadStateStore(paths: parts.paths).times(for: id), [:])
+    }
+
+    func testRunLogLineShowsTheNoteOfAStep() {
+        let plain = StepLog(kind: "read", name: "mail", itemCount: 3, seconds: 0.24)
+        var noted = plain
+
+        noted.note = "Axel reached the limit of 3 items. Older new items are not included."
+
+        XCTAssertEqual(Presentation.runLogLine(0, plain), "1. read mail, 3 items, 0.2 s")
+        XCTAssertEqual(Presentation.runLogLine(1, noted), "2. read mail, 3 items, 0.2 s. Axel reached the limit of 3 items. Older new items are not included.")
+        XCTAssertEqual(Presentation.runLogLine(2, StepLog(kind: "ask", name: "answer", seconds: 2, problem: "The model did not answer.")), "3. ask answer, 2.0 s. The model did not answer.")
+    }
+
     func testMarkReadLowersUnread() async {
         let parts = make(ScriptedModel(replies: [.success("one"), .success("two")]))
 

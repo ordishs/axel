@@ -135,6 +135,43 @@ final class RecipeCodecTests: XCTestCase {
         XCTAssertEqual(try RecipeCodec.decode(text), Self.digest)
     }
 
+    func testSinceLastRunDecodesWithTheRangeAsTheFirstRunValue() throws {
+        let recipe = try RecipeCodec.decode(wrap("  - read: mail.list\n    with:\n      since: last_run\n      since_days: 5\n    as: mail\n  - read: messages.recent\n    with:\n      since: last_run\n    as: messages\n  - read: whatsapp.search\n    with:\n      query: invoice\n      since: last_run\n    as: found\n  - ask: Sum\n    with: [mail, messages, found]\n    as: answer\n  - show: answer\n"))
+
+        XCTAssertEqual(recipe.steps[0], .read(.sinceLastRun(.mailList(sinceDays: 5, limit: RecipeLimits.defaultMailLimit, unreadOnly: false, previewChars: RecipeLimits.defaultPreviewChars)), as: "mail"))
+        XCTAssertEqual(recipe.steps[1], .read(.sinceLastRun(.messagesRecent(sinceHours: RecipeLimits.defaultSinceHours, limit: RecipeLimits.defaultChatLimit)), as: "messages"))
+        XCTAssertEqual(recipe.steps[2], .read(.sinceLastRun(.whatsappSearch(query: "invoice", sinceDays: RecipeLimits.defaultSinceDays, limit: RecipeLimits.defaultChatLimit)), as: "found"))
+    }
+
+    func testSinceLastRunSurvivesARoundTrip() throws {
+        let recipe = Recipe(name: "T", trigger: .manual, steps: [
+            .read(.sinceLastRun(.mailList(sinceDays: 5, limit: 12, unreadOnly: true, previewChars: 200)), as: "mail"),
+            .read(.sinceLastRun(.mailSearch(query: "bank", sinceDays: 3, limit: 12, previewChars: 200)), as: "bank"),
+            .read(.sinceLastRun(.messagesRecent(sinceHours: 12, limit: 30)), as: "messages"),
+            .read(.sinceLastRun(.messagesSearch(query: "key", sinceDays: 4, limit: 30)), as: "keys"),
+            .read(.sinceLastRun(.whatsappRecent(sinceHours: 12, limit: 30)), as: "whatsapp"),
+            .read(.sinceLastRun(.whatsappSearch(query: "key", sinceDays: 4, limit: 30)), as: "more"),
+            .read(.messagesRecent(sinceHours: 12, limit: 30), as: "plain"),
+            .ask(text: "Sum", with: ["mail"], as: "answer"),
+            .show("answer"),
+        ])
+        let yaml = try RecipeCodec.encode(recipe)
+
+        XCTAssertEqual(try RecipeCodec.decode(yaml), recipe)
+        XCTAssertEqual(yaml.components(separatedBy: "since: last_run").count - 1, 6)
+    }
+
+    func testSinceTakesOnlyLastRun() {
+        XCTAssertEqual(problems(wrap("  - read: mail.list\n    with:\n      since: yesterday\n    as: mail\n  - ask: Sum\n    with: [mail]\n    as: answer\n  - show: answer\n")), [RecipeProblem(step: 0, message: "\"since\" must be last_run.")])
+    }
+
+    func testSinceIsNotForAnActionWithoutATimeRange() {
+        let found = problems(wrap("  - read: calendar.events\n    with:\n      since: last_run\n    as: calendar\n  - ask: Sum\n    with: [calendar]\n    as: answer\n  - show: answer\n"))
+
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(found.first?.step, 0)
+    }
+
     func testUnknownTopKeyIsAProblem() {
         let found = problems("axel: 1\nname: T\nwhen: manual\nrun: rm -rf\nsteps:\n  - show: x\n")
 

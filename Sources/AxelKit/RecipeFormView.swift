@@ -119,6 +119,7 @@ struct StepCard: View {
         case .read(let action, _):
             let source = action.source.displayName
             switch action {
+            case .sinceLastRun: return "Read \(source) · Since last run"
             case .mailList(let days, _, _, _): return "Read \(source) · Past \(days) d"
             case .messagesRecent(let hours, _), .whatsappRecent(let hours, _): return "Read \(source) · Past \(hours) h"
             case .calendarEvents(let range): return "Read \(source) · \(ReadTitles.range(range))"

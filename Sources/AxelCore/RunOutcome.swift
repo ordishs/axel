@@ -1,3 +1,4 @@
+import AxelData
 import Foundation
 
 public enum RunState: String, Codable, Sendable {
@@ -7,16 +8,22 @@ public enum RunState: String, Codable, Sendable {
 public struct StepLog: Codable, Equatable, Sendable {
     public var kind: String
     public var name: String
+    public var source: Source?
+    public var missingPermission: Permission?
     public var itemCount: Int?
     public var seconds: Double
     public var problem: String?
+    public var note: String?
 
-    public init(kind: String, name: String, itemCount: Int? = nil, seconds: Double, problem: String? = nil) {
+    public init(kind: String, name: String, itemCount: Int? = nil, seconds: Double, problem: String? = nil, source: Source? = nil, missingPermission: Permission? = nil, note: String? = nil) {
         self.kind = kind
         self.name = name
+        self.source = source
+        self.missingPermission = missingPermission
         self.itemCount = itemCount
         self.seconds = seconds
         self.problem = problem
+        self.note = note
     }
 }
 

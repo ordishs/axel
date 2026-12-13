@@ -12,6 +12,21 @@ public struct ResultSection: Equatable {
 }
 
 public enum Presentation {
+    public static func runLogLine(_ index: Int, _ step: StepLog) -> String {
+        let count = step.itemCount.map { ", \($0) items" } ?? ""
+        var line = "\(index + 1). \(step.kind) \(step.name)\(count), \(String(format: "%.1f", step.seconds)) s"
+
+        if let problem = step.problem {
+            line += ". \(problem)"
+        }
+
+        if let note = step.note {
+            line += ". \(note)"
+        }
+
+        return line
+    }
+
     public static func notificationDetail(_ status: NotificationStatus) -> String {
         switch status {
         case .allowed: return "Allowed. Axel shows a notification when a recipe has a result."

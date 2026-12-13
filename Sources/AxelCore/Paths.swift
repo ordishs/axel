@@ -18,6 +18,7 @@ public struct AxelPaths: Sendable, Equatable {
     public var models: URL { root.appendingPathComponent("Models", isDirectory: true) }
     public var settingsFile: URL { root.appendingPathComponent("settings.json") }
     public var scheduleFile: URL { root.appendingPathComponent("schedule.json") }
+    public var readStateFile: URL { root.appendingPathComponent("read-state.json") }
     public var mcpClientsFile: URL { root.appendingPathComponent("mcp-clients.json") }
     public var mcpLogFile: URL { root.appendingPathComponent("mcp-log.jsonl") }
 

@@ -28,6 +28,7 @@ import Observation
     @ObservationIgnored private let clock: Clock
     @ObservationIgnored private let recipeStore: RecipeStore
     @ObservationIgnored private let resultStore: ResultStore
+    @ObservationIgnored private let readState: ReadStateStore
     @ObservationIgnored private let settingsStore: SettingsStore
     @ObservationIgnored private var scheduler: Scheduler?
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -42,6 +43,7 @@ import Observation
         self.clock = clock
         recipeStore = RecipeStore(paths: paths)
         resultStore = ResultStore(paths: paths)
+        readState = ReadStateStore(paths: paths)
         settingsStore = SettingsStore(paths: paths)
         mcp = McpService(paths: paths, data: data, clock: clock)
     }
@@ -180,7 +182,37 @@ import Observation
             return failed(recipe, (error as? ModelError)?.userMessage ?? error.localizedDescription)
         }
 
-        return await RecipeRunner(data: data, model: model, clock: clock).run(recipe)
+        let id = recipes.first { $0.recipe == recipe }?.id
+        let last = id.flatMap { try? readState.times(for: $0) } ?? [:]
+        let outcome = await RecipeRunner(data: data, model: model, clock: clock).run(recipe, lastReads: last)
+
+        if let id {
+            remember(recipe, id, outcome)
+        }
+
+        return outcome
+    }
+
+    private func remember(_ recipe: Recipe, _ id: String, _ outcome: RunOutcome) {
+        guard outcome.state != .failed else { return }
+
+        var names: Set<String> = []
+
+        for step in recipe.steps {
+            if case .read(let action, let name) = step, action.usesLastRun {
+                names.insert(name)
+            }
+        }
+
+        guard !names.isEmpty else { return }
+
+        var times: [String: Date] = [:]
+
+        for name in names where outcome.steps.contains(where: { $0.kind == "read" && $0.name == name && $0.problem == nil }) {
+            times[name] = outcome.started
+        }
+
+        attempt { try readState.record(recipeID: id, times: times, keep: names) }
     }
 
     private func record(_ outcome: RunOutcome) async {
@@ -231,6 +263,7 @@ import Observation
 
     public func deleteRecipe(_ id: String) throws {
         try recipeStore.delete(id: id)
+        try readState.remove(recipeID: id)
         reload()
     }
 

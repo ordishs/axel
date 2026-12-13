@@ -19,6 +19,7 @@ public final class FakeData: DataReading, @unchecked Sendable {
     private var seenIntervals: [DateInterval] = []
     private var seenDue: [Date?] = []
     private var seenSearches: [String] = []
+    private var seenWindows: [String] = []
 
     public init() {}
 
@@ -26,6 +27,7 @@ public final class FakeData: DataReading, @unchecked Sendable {
     public var intervals: [DateInterval] { lock.withLock { seenIntervals } }
     public var dueBoundaries: [Date?] { lock.withLock { seenDue } }
     public var searches: [String] { lock.withLock { seenSearches } }
+    public var windows: [String] { lock.withLock { seenWindows } }
 
     private func check(_ source: Source) throws {
         if let error = errors[source] { throw error }
@@ -43,12 +45,14 @@ public final class FakeData: DataReading, @unchecked Sendable {
     }
 
     public func messages(sinceHours: Int, limit: Int) async throws -> [ChatMessage] {
+        lock.withLock { seenWindows.append("messages:\(sinceHours):\(limit)") }
         try check(.messages)
 
         return Array(messageItems.prefix(limit))
     }
 
     public func whatsapp(sinceHours: Int, limit: Int) async throws -> [ChatMessage] {
+        lock.withLock { seenWindows.append("whatsapp:\(sinceHours):\(limit)") }
         try check(.whatsapp)
 
         return Array(whatsappItems.prefix(limit))

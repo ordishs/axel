@@ -94,9 +94,34 @@ public enum ReadAction: Equatable, Sendable {
     case whatsappSearch(query: String, sinceDays: Int, limit: Int)
     case notesSearch(query: String, limit: Int)
     case notesRead(from: String, limit: Int, chars: Int)
+    indirect case sinceLastRun(ReadAction)
+
+    public var base: ReadAction {
+        if case .sinceLastRun(let inner) = self { return inner.base }
+
+        return self
+    }
+
+    public var usesLastRun: Bool {
+        if case .sinceLastRun = self { return true }
+
+        return false
+    }
+
+    public var hasTimeRange: Bool {
+        switch base {
+        case .mailList, .mailSearch, .messagesRecent, .messagesSearch, .whatsappRecent, .whatsappSearch: return true
+        default: return false
+        }
+    }
+
+    public func withLastRun(_ on: Bool) -> ReadAction {
+        on && hasTimeRange ? .sinceLastRun(base) : base
+    }
 
     public var source: Source {
         switch self {
+        case .sinceLastRun(let inner): return inner.source
         case .mailList, .mailSearch, .mailRead: return .mail
         case .calendarEvents: return .calendar
         case .remindersList: return .reminders
@@ -108,6 +133,7 @@ public enum ReadAction: Equatable, Sendable {
 
     public var name: String {
         switch self {
+        case .sinceLastRun(let inner): return inner.name
         case .mailList: return "mail.list"
         case .mailSearch: return "mail.search"
         case .mailRead: return "mail.read"

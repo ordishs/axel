@@ -190,6 +190,17 @@ Rules:
   | `messages.search` | `query`, `since_days`, `limit` (version 0.2) |
   | `whatsapp.search` | `query`, `since_days`, `limit` (version 0.2) |
 
+- `since: last_run` (version 0.3). The six actions with `since_days` or `since_hours` take this
+  argument. The step then reads only items that are newer than its last read.
+  - Axel keeps one time for each such step of each recipe, in `read-state.json`. The key is the
+    recipe file and the `as` name of the step.
+  - The first run has no time, so it uses `since_days` or `since_hours` of the step.
+  - Axel sets the time to the start of the run, and only when the run did not fail and the step
+    had no read problem. A manual run sets it too.
+  - Axel reads at most the last 30 days. The run log has a note when it cuts the range, and when
+    the step reached its `limit`.
+  - The time is not an item list. An item appears in one run only, also when it still needs a reply.
+
 - `read` actions that take the output of an earlier step (version 0.2). `from` names that step:
 
   | Action | `from` | Arguments |

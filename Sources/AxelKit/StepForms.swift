@@ -106,7 +106,7 @@ struct ReadStepForm: View {
     }
 
     private func part<T>(_ value: T, _ make: @escaping (T) -> ReadAction) -> Binding<T> {
-        Binding(get: { value }, set: { action = make($0) })
+        Binding(get: { value }, set: { action = make($0).withLastRun(action.usesLastRun) })
     }
 
     var body: some View {
@@ -114,7 +114,9 @@ struct ReadStepForm: View {
             ForEach(ReadAction.names, id: \.self) { Text(ReadTitles.title($0)).tag($0) }
         }
 
-        switch action {
+        switch action.base {
+        case .sinceLastRun:
+            EmptyView()
         case .mailList(let days, let limit, let unread, let preview):
             IntRow(title: "Days back", value: part(days) { .mailList(sinceDays: $0, limit: limit, unreadOnly: unread, previewChars: preview) }, range: RecipeLimits.sinceDays)
             IntRow(title: "Most mail", value: part(limit) { .mailList(sinceDays: days, limit: $0, unreadOnly: unread, previewChars: preview) }, range: RecipeLimits.mailLimit)
@@ -158,6 +160,16 @@ struct ReadStepForm: View {
             TextField("Search for", text: part(query) { .whatsappSearch(query: $0, sinceDays: days, limit: limit) })
             IntRow(title: "Days back", value: part(days) { .whatsappSearch(query: query, sinceDays: $0, limit: limit) }, range: RecipeLimits.sinceDays)
             IntRow(title: "Most messages", value: part(limit) { .whatsappSearch(query: query, sinceDays: days, limit: $0) }, range: RecipeLimits.chatLimit)
+        }
+
+        if action.hasTimeRange {
+            Toggle("Only items since this recipe last ran", isOn: Binding(get: { action.usesLastRun }, set: { action = action.withLastRun($0) }))
+
+            if action.usesLastRun {
+                Text("The first run uses the range above. A later run reads only newer items.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
 
         NameRow(name: $name)

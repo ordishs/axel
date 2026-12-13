@@ -128,7 +128,8 @@ final class RecipeRunnerTests: XCTestCase {
             .show("out"),
         ])
 
-        _ = await run(data, model, recipe)
+        let outcome = await run(data, model, recipe)
+        XCTAssertEqual(outcome.steps.first?.missingPermission, .fullDiskAccess)
 
         let user = try XCTUnwrap(model.calls.first).user
 
@@ -228,6 +229,7 @@ final class RecipeRunnerTests: XCTestCase {
         let outcome = await run(data(), ScriptedModel(replies: [.success("the digest")]))
         let json = String(decoding: try JSONEncoder().encode(outcome.steps), as: UTF8.self)
 
+        XCTAssertEqual(outcome.steps.map(\.source), [.mail, nil, .calendar, .reminders, .messages, nil, nil])
         XCTAssertEqual(outcome.steps.map(\.kind), ["read", "shape", "read", "read", "read", "ask", "show"])
         XCTAssertEqual(outcome.steps.map(\.name), ["mail", "mail", "calendar", "reminders", "messages", "digest", "digest"])
         XCTAssertEqual(outcome.steps.map(\.itemCount), [3, 2, 1, 1, 1, nil, nil])

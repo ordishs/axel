@@ -94,7 +94,7 @@ public struct MainWindow: View {
             switch selection {
             case .recipe(let id):
                 if let file = model.recipes.first(where: { $0.id == id }) {
-                    RecipeDetailView(model: model, file: file, onEdit: { edit(file) }).id(id)
+                    RecipeDetailView(model: model, file: file, onEdit: { edit(file) }, onOpenSettings: { selection = .settings }).id(id)
                 } else {
                     ContentUnavailableView("Recipe not found", systemImage: "questionmark.folder")
                 }

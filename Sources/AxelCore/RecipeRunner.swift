@@ -37,8 +37,11 @@ public struct RecipeRunner: Sendable {
         }
     }
 
+    public static let longestGap: TimeInterval = 30 * 86400
+
     public static func kind(of action: ReadAction) -> DatasetKind {
         switch action {
+        case .sinceLastRun(let inner): return kind(of: inner)
         case .mailList, .mailSearch, .mailRead: return .mail
         case .calendarEvents: return .calendar
         case .remindersList: return .reminders
@@ -72,8 +75,59 @@ public struct RecipeRunner: Sendable {
         return Dataset(kind: Self.kind(of: action), items: items, unavailable: input.unavailable)
     }
 
+    static func limit(of action: ReadAction) -> Int? {
+        switch action {
+        case .mailList(_, let limit, _, _), .mailSearch(_, _, let limit, _): return limit
+        case .messagesRecent(_, let limit), .whatsappRecent(_, let limit): return limit
+        case .messagesSearch(_, _, let limit), .whatsappSearch(_, _, let limit): return limit
+        default: return nil
+        }
+    }
+
+    static func widened(_ action: ReadAction, seconds: TimeInterval) -> ReadAction {
+        let days = min(30, max(1, Int((seconds / 86400).rounded(.up))))
+        let hours = min(720, max(1, Int((seconds / 3600).rounded(.up))))
+
+        switch action {
+        case .mailList(_, let limit, let unreadOnly, let previewChars): return .mailList(sinceDays: days, limit: limit, unreadOnly: unreadOnly, previewChars: previewChars)
+        case .mailSearch(let query, _, let limit, let previewChars): return .mailSearch(query: query, sinceDays: days, limit: limit, previewChars: previewChars)
+        case .messagesRecent(_, let limit): return .messagesRecent(sinceHours: hours, limit: limit)
+        case .whatsappRecent(_, let limit): return .whatsappRecent(sinceHours: hours, limit: limit)
+        case .messagesSearch(let query, _, let limit): return .messagesSearch(query: query, sinceDays: days, limit: limit)
+        case .whatsappSearch(let query, _, let limit): return .whatsappSearch(query: query, sinceDays: days, limit: limit)
+        default: return action
+        }
+    }
+
+    func read(_ action: ReadAction, since: Date, now: Date) async throws -> (Dataset, String?) {
+        let gap = now.timeIntervalSince(since)
+        let cut = gap > Self.longestGap
+        let from = cut ? now.addingTimeInterval(-Self.longestGap) : since
+        let fetched = try await read(Self.widened(action, seconds: min(gap, Self.longestGap)), now: now)
+
+        let kept = fetched.items.filter { item in
+            if case .date(let date) = item.fields["date"] { return date >= from }
+
+            return true
+        }
+
+        var notes: [String] = []
+
+        if cut {
+            notes.append("The last run was more than 30 days ago. Axel read the last 30 days.")
+        }
+
+        if let limit = Self.limit(of: action), fetched.items.count >= limit, kept.count == fetched.items.count {
+            notes.append("Axel reached the limit of \(limit) items. Older new items are not included.")
+        }
+
+        return (Dataset(kind: fetched.kind, items: kept, unavailable: fetched.unavailable), notes.isEmpty ? nil : notes.joined(separator: " "))
+    }
+
     func read(_ action: ReadAction, from input: Dataset? = nil, now: Date) async throws -> Dataset {
         switch action {
+        case .sinceLastRun(let inner):
+            return try await read(inner, from: input, now: now)
         case .mailRead(_, let limit, let chars), .notesRead(_, let limit, let chars):
             return try await full(action, input ?? Dataset(kind: Self.kind(of: action), items: []), limit: limit, chars: chars)
         case .messagesSearch(let query, let sinceDays, let limit):
@@ -142,7 +196,7 @@ public struct RecipeRunner: Sendable {
         }
     }
 
-    public func run(_ recipe: Recipe) async -> RunOutcome {
+    public func run(_ recipe: Recipe, lastReads: [String: Date] = [:]) async -> RunOutcome {
         let now = clock.now
         let began = Date()
         var datasets: [String: Dataset] = [:]
@@ -155,8 +209,8 @@ public struct RecipeRunner: Sendable {
         steps: for (index, step) in recipe.steps.enumerated() {
             let stepBegan = Date()
 
-            func log(_ kind: String, _ name: String, count: Int? = nil, problem: String? = nil) {
-                logs.append(StepLog(kind: kind, name: name, itemCount: count, seconds: Date().timeIntervalSince(stepBegan), problem: problem))
+            func log(_ kind: String, _ name: String, count: Int? = nil, problem: String? = nil, source: Source? = nil, missingPermission: Permission? = nil, note: String? = nil) {
+                logs.append(StepLog(kind: kind, name: name, itemCount: count, seconds: Date().timeIntervalSince(stepBegan), problem: problem, source: source, missingPermission: missingPermission, note: note))
             }
 
             func fail(_ kind: String, _ name: String, _ message: String) {
@@ -183,16 +237,29 @@ public struct RecipeRunner: Sendable {
                 }
 
                 do {
-                    let dataset = try await read(action, from: input, now: now)
+                    let dataset: Dataset
+                    var note: String?
+
+                    if case .sinceLastRun(let inner) = action, let since = lastReads[name] {
+                        (dataset, note) = try await read(inner, since: since, now: now)
+                    } else {
+                        dataset = try await read(action, from: input, now: now)
+                    }
 
                     datasets[name] = dataset
-                    log("read", name, count: dataset.items.count)
+                    log("read", name, count: dataset.items.count, source: input?.items.isEmpty == true ? nil : action.source, note: note)
                 } catch {
                     let problem = "Could not read \(action.source.displayName): \(Self.reason(error))"
 
                     datasets[name] = Dataset(kind: Self.kind(of: action), items: [], unavailable: true)
                     problems.append(problem)
-                    log("read", name, count: 0, problem: problem)
+                    let permission: Permission?
+                    if case DataError.permissionMissing(let missing) = error {
+                        permission = missing
+                    } else {
+                        permission = nil
+                    }
+                    log("read", name, count: 0, problem: problem, source: action.source, missingPermission: permission)
                 }
             case .shape(let action, let from, let name):
                 guard let input = datasets[from] else {

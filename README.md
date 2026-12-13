@@ -96,6 +96,9 @@ person can only read the sources that the user enabled, and show text.
 | `notes.search` | Notes that match a query |
 | `notes.read` | The full text of the first notes of an earlier step |
 
+A mail, Messages or WhatsApp step can take `since: last_run`. It then reads only the items that are
+new since the last run of the recipe. The first run uses the time range of the step.
+
 ## Access for other apps (MCP)
 
 This is an advanced option, and it is off by default. When you turn it on, an app on the same

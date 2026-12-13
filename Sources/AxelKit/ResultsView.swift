@@ -20,7 +20,7 @@ struct ResultBody: View {
             }
 
             if let heading = section.heading {
-                add(heading, .title3.weight(.semibold))
+                add(heading, .title2.weight(.semibold))
             }
 
             for (position, item) in section.items.enumerated() {
@@ -71,11 +71,8 @@ struct ResultBody: View {
                 DisclosureGroup("Run log") {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(Array(result.outcome.steps.enumerated()), id: \.offset) { index, step in
-                            let count = step.itemCount.map { ", \($0) items" } ?? ""
-                            let line = "\(index + 1). \(step.kind) \(step.name)\(count), \(String(format: "%.1f", step.seconds)) s"
-
-                            Text(step.problem.map { "\(line). \($0)" } ?? line)
-                                .foregroundStyle(step.problem == nil ? .secondary : .primary)
+                            Text(Presentation.runLogLine(index, step))
+                                .foregroundStyle(step.problem == nil && step.note == nil ? .secondary : .primary)
                         }
 
                         if !result.outcome.modelName.isEmpty {

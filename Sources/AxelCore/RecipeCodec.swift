@@ -319,14 +319,14 @@ struct RecipeDecoder {
         let allowed: [String]
 
         switch action {
-        case "mail.list": allowed = ["since_days", "limit", "unread_only", "preview_chars"]
-        case "mail.search": allowed = ["query", "since_days", "limit", "preview_chars"]
+        case "mail.list": allowed = ["since", "since_days", "limit", "unread_only", "preview_chars"]
+        case "mail.search": allowed = ["query", "since", "since_days", "limit", "preview_chars"]
         case "calendar.events": allowed = ["range"]
         case "reminders.list": allowed = ["due"]
         case "notes.search": allowed = ["query", "limit"]
         case "mail.read", "notes.read": allowed = ["limit", "chars"]
-        case "messages.search", "whatsapp.search": allowed = ["query", "since_days", "limit"]
-        default: allowed = ["since_hours", "limit"]
+        case "messages.search", "whatsapp.search": allowed = ["query", "since", "since_days", "limit"]
+        default: allowed = ["since", "since_hours", "limit"]
         }
 
         if parts["from"] != nil, !full {
@@ -340,6 +340,16 @@ struct RecipeDecoder {
                 arguments = map(with, allowed: allowed, index)
             } else {
                 add("\"with\" must be a list of arguments.", index)
+            }
+        }
+
+        var lastRun = false
+
+        if let since = arguments["since"] {
+            if since.scalar?.string == "last_run" {
+                lastRun = true
+            } else {
+                add("\"since\" must be last_run.", index)
             }
         }
 
@@ -404,7 +414,7 @@ struct RecipeDecoder {
             result = action == "messages.recent" ? .messagesRecent(sinceHours: sinceHours, limit: limit) : .whatsappRecent(sinceHours: sinceHours, limit: limit)
         }
 
-        return .read(result, as: name(parts, "as", index))
+        return .read(lastRun ? .sinceLastRun(result) : result, as: name(parts, "as", index))
     }
 
     mutating func shape(_ node: Node, _ index: Int) -> Step? {
@@ -585,6 +595,8 @@ enum RecipeEncoder {
         }
 
         switch action {
+        case .sinceLastRun(let inner):
+            return [("since", word("last_run"))] + arguments(inner)
         case .mailList(let sinceDays, let limit, let unreadOnly, let previewChars):
             add("since_days", sinceDays, default: RecipeLimits.defaultSinceDays)
             add("limit", limit, default: RecipeLimits.defaultMailLimit)
