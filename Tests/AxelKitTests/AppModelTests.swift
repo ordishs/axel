@@ -10,7 +10,16 @@ final class RecordingNotifier: Notifying, @unchecked Sendable {
 
     var posts: [(title: String, body: String, resultID: String)] { lock.withLock { seen } }
 
-    func requestPermission() async {}
+    var answer: NotificationStatus = .notAsked
+    var onRequest: NotificationStatus = .allowed
+
+    func requestPermission() async {
+        lock.withLock { answer = onRequest }
+    }
+
+    func status() async -> NotificationStatus {
+        lock.withLock { answer }
+    }
 
     func post(title: String, body: String, resultID: String) async {
         lock.withLock { seen.append((title, body, resultID)) }
@@ -150,6 +159,52 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(parts.app.results.first?.outcome.recipeName, "Daily digest")
         XCTAssertEqual(parts.notifier.posts.first?.body, "Failed: No model is installed. Open Settings to download one.")
         XCTAssertEqual(parts.data.mailQueries, [])
+    }
+
+    func testAResultSeenInABackgroundWindowStaysUnread() async {
+        let parts = make()
+
+        await parts.app.start()
+        await parts.app.runNow("daily-digest")
+
+        let id = parts.app.results[0].id
+
+        parts.app.markSeen(id, windowActive: false)
+
+        XCTAssertEqual(parts.app.unreadCount, 1)
+        XCTAssertTrue(parts.app.results[0].unread)
+
+        parts.app.markSeen(id, windowActive: true)
+
+        XCTAssertEqual(parts.app.unreadCount, 0)
+        XCTAssertFalse(parts.app.results[0].unread)
+    }
+
+    func testNotificationStatusFollowsThePermission() async {
+        let parts = make()
+
+        parts.notifier.onRequest = .denied
+        await parts.app.start()
+
+        XCTAssertEqual(parts.app.notificationStatus, .notAsked)
+
+        await parts.app.requestNotificationPermission()
+
+        XCTAssertEqual(parts.app.notificationStatus, .denied)
+
+        parts.notifier.answer = .allowed
+        await parts.app.refreshNotificationStatus()
+
+        XCTAssertEqual(parts.app.notificationStatus, .allowed)
+    }
+
+    func testNotificationRowTextForEachStatus() {
+        XCTAssertEqual(Presentation.notificationDetail(.allowed), "Allowed. Axel shows a notification when a recipe has a result.")
+        XCTAssertEqual(Presentation.notificationDetail(.notAsked), "Not set. Axel cannot show a notification when a recipe has a result.")
+        XCTAssertEqual(Presentation.notificationDetail(.denied), "Not allowed. Axel cannot show a notification when a recipe has a result.")
+        XCTAssertNil(Presentation.notificationButton(.allowed))
+        XCTAssertEqual(Presentation.notificationButton(.notAsked), "Allow…")
+        XCTAssertEqual(Presentation.notificationButton(.denied), "Open System Settings…")
     }
 
     func testMarkReadLowersUnread() async {

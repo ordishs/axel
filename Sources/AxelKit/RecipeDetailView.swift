@@ -7,6 +7,7 @@ struct RecipeDetailView: View {
     let onEdit: () -> Void
 
     @State private var confirmDelete = false
+    @Environment(\.controlActiveState) private var activeState
 
     var results: [StoredResult] {
         guard let name = file.recipe?.name else { return [] }
@@ -72,9 +73,9 @@ struct RecipeDetailView: View {
                 if let latest = results.first {
                     ResultHeading(result: latest, showName: false)
                     ResultBody(result: latest)
-                        .task(id: latest.id) {
+                        .task(id: "\(latest.id) \(activeState != .inactive)") {
                             if latest.unread {
-                                model.markRead(latest.id)
+                                model.markSeen(latest.id, windowActive: activeState != .inactive)
                             }
                         }
 

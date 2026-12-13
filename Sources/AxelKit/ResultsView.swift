@@ -132,6 +132,13 @@ struct ResultRow: View {
     let showName: Bool
 
     @State private var open: Bool
+    @Environment(\.controlActiveState) private var activeState
+
+    private func seen() {
+        if open, result.unread {
+            model.markSeen(result.id, windowActive: activeState != .inactive)
+        }
+    }
 
     init(model: AppModel, result: StoredResult, showName: Bool, startOpen: Bool = false) {
         self.model = model
@@ -147,9 +154,10 @@ struct ResultRow: View {
             ResultHeading(result: result, showName: showName)
         }
         .onChange(of: open, initial: true) {
-            if open, result.unread {
-                model.markRead(result.id)
-            }
+            seen()
+        }
+        .onChange(of: activeState != .inactive) {
+            seen()
         }
     }
 }

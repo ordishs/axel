@@ -12,6 +12,22 @@ public struct ResultSection: Equatable {
 }
 
 public enum Presentation {
+    public static func notificationDetail(_ status: NotificationStatus) -> String {
+        switch status {
+        case .allowed: return "Allowed. Axel shows a notification when a recipe has a result."
+        case .notAsked: return "Not set. Axel cannot show a notification when a recipe has a result."
+        case .denied: return "Not allowed. Axel cannot show a notification when a recipe has a result."
+        }
+    }
+
+    public static func notificationButton(_ status: NotificationStatus) -> String? {
+        switch status {
+        case .allowed: return nil
+        case .notAsked: return "Allow…"
+        case .denied: return "Open System Settings…"
+        }
+    }
+
     static func isHeading(_ line: String) -> Bool {
         let letters = line.filter(\.isLetter)
 

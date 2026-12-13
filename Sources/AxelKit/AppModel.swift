@@ -11,6 +11,7 @@ import Observation
     public private(set) var settings: Settings = .initial
     public private(set) var activeRecipeID: String?
     public private(set) var unreadCount = 0
+    public private(set) var notificationStatus: NotificationStatus = .notAsked
     public private(set) var privacy: PrivacyState = .local
     public private(set) var mcpStatus: McpStatus = .off
     public private(set) var openRequests = 0
@@ -100,6 +101,8 @@ import Observation
         if settings.onboardingDone {
             await notifier.requestPermission()
         }
+
+        await refreshNotificationStatus()
 
         await tick()
 
@@ -231,6 +234,12 @@ import Observation
         reload()
     }
 
+    public func markSeen(_ id: String, windowActive: Bool) {
+        guard windowActive else { return }
+
+        markRead(id)
+    }
+
     public func markRead(_ id: String) {
         attempt { try resultStore.markRead(id: id) }
         refreshResults()
@@ -264,5 +273,10 @@ import Observation
 
     public func requestNotificationPermission() async {
         await notifier.requestPermission()
+        await refreshNotificationStatus()
+    }
+
+    public func refreshNotificationStatus() async {
+        notificationStatus = await notifier.status()
     }
 }

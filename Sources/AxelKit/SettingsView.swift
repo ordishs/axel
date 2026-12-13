@@ -136,6 +136,32 @@ struct PermissionRow: View {
     }
 }
 
+struct NotificationRow: View {
+    let app: AppModel
+
+    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
+
+    var body: some View {
+        let status = app.notificationStatus
+
+        SettingRow(title: "Notifications", detail: Presentation.notificationDetail(status)) {
+            if let label = Presentation.notificationButton(status) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+
+                Button(label) {
+                    if status == .denied {
+                        NSWorkspace.shared.open(Self.settingsURL)
+                    } else {
+                        Task { await app.requestNotificationPermission() }
+                    }
+                }
+            } else {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).imageScale(.large)
+            }
+        }
+    }
+}
+
 struct SourcesSection: View {
     let settings: SettingsModel
 
@@ -573,12 +599,14 @@ public struct SettingsView: View {
                     }
                 }
 
-                SettingsCard(title: "General", summary: "How Axel starts.") {
+                SettingsCard(title: "General", summary: "How Axel starts and how it tells you about a result.") {
                     SettingRow(title: "Start Axel at login", detail: "Axel runs a scheduled recipe only while it is open.") {
                         Toggle("", isOn: Binding(get: { settings.loginItemEnabled }, set: { settings.setLoginItem($0) }))
                             .labelsHidden()
                             .toggleStyle(.switch)
                     }
+
+                    NotificationRow(app: settings.app)
                 }
 
                 SettingsCard(title: "Network", summary: "What Axel sends and receives on the internet.") {
@@ -598,9 +626,13 @@ public struct SettingsView: View {
         .task {
             settings.loadSavedExternal()
             await settings.refresh()
+            await settings.app.refreshNotificationStatus()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await settings.refresh() }
+            Task {
+                await settings.refresh()
+                await settings.app.refreshNotificationStatus()
+            }
         }
         .alert("Axel", isPresented: Binding(get: { settings.lastError != nil }, set: { if !$0 { settings.lastError = nil } })) {
             Button("OK") { settings.lastError = nil }

@@ -1,8 +1,15 @@
 import Foundation
 import UserNotifications
 
+public enum NotificationStatus: Sendable, Equatable {
+    case notAsked
+    case allowed
+    case denied
+}
+
 public protocol Notifying: Sendable {
     func requestPermission() async
+    func status() async -> NotificationStatus
     func post(title: String, body: String, resultID: String) async
 }
 
@@ -34,6 +41,14 @@ public struct UserNotifier: Notifying {
 
     public func requestPermission() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+    }
+
+    public func status() async -> NotificationStatus {
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .authorized, .provisional: return .allowed
+        case .denied: return .denied
+        default: return .notAsked
+        }
     }
 
     public func post(title: String, body: String, resultID: String) async {
