@@ -40,4 +40,24 @@ public struct LiveData: DataReading {
     public func notes(query: String, limit: Int) async throws -> [NoteHit] {
         try notesReader.search(query: query, limit: limit)
     }
+
+    public func mailMessage(id: Int, maxChars: Int) async throws -> MailMessage? {
+        try mailReader.message(id: id, maxChars: maxChars)
+    }
+
+    public func note(id: String, maxChars: Int) async throws -> Note? {
+        try notesReader.read(id: id, maxChars: maxChars)
+    }
+
+    public func searchMessages(query: String, sinceDays: Int, limit: Int) async throws -> [ChatMessage] {
+        guard let directory else {
+            return try messagesReader.search(query: query, sinceDays: sinceDays, limit: limit)
+        }
+
+        return try messagesReader.search(query: query, sinceDays: sinceDays, limit: limit, names: { try? directory.displayName(forHandle: $0) })
+    }
+
+    public func searchWhatsapp(query: String, sinceDays: Int, limit: Int) async throws -> [ChatMessage] {
+        try whatsappReader.search(query: query, sinceDays: sinceDays, limit: limit)
+    }
 }

@@ -101,4 +101,20 @@ public struct SwitchedData: DataReading {
     public func notes(query: String, limit: Int) async throws -> [NoteHit] {
         try await current.notes(query: query, limit: limit)
     }
+
+    public func mailMessage(id: Int, maxChars: Int) async throws -> MailMessage? {
+        try await current.mailMessage(id: id, maxChars: maxChars)
+    }
+
+    public func note(id: String, maxChars: Int) async throws -> Note? {
+        try await current.note(id: id, maxChars: maxChars)
+    }
+
+    public func searchMessages(query: String, sinceDays: Int, limit: Int) async throws -> [ChatMessage] {
+        try await current.searchMessages(query: query, sinceDays: sinceDays, limit: limit)
+    }
+
+    public func searchWhatsapp(query: String, sinceDays: Int, limit: Int) async throws -> [ChatMessage] {
+        try await current.searchWhatsapp(query: query, sinceDays: sinceDays, limit: limit)
+    }
 }

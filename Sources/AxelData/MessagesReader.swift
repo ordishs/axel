@@ -65,9 +65,13 @@ public struct MessagesReader: Sendable {
         Int64(date.timeIntervalSinceReferenceDate * 1_000_000_000)
     }
 
-    public func recent(sinceHours: Int, limit: Int, now: Date = Date(), names: (@Sendable (String) -> String?)? = nil) throws -> [ChatMessage] {
+    static func matches(_ text: String, _ query: String) -> Bool {
+        text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    }
+
+    func scan(since: Date, limit: Int, sqlLimit: Int?, names: (@Sendable (String) -> String?)?, keep: (ChatMessage) -> Bool) throws -> [ChatMessage] {
         var out: [ChatMessage] = []
-        let since = Self.appleRaw(now.addingTimeInterval(-Double(sinceHours) * 3600))
+        let raw = Self.appleRaw(since)
 
         let sql = """
         SELECT m.date, m.is_from_me, h.id, m.text, m.attributedBody, c.chat_identifier, c.display_name, m.cache_has_attachments
@@ -81,11 +85,13 @@ public struct MessagesReader: Sendable {
         """
 
         let bind: (OpaquePointer) -> Void = { statement in
-            sqlite3_bind_int64(statement, 1, since)
-            sqlite3_bind_int(statement, 2, Int32(limit))
+            sqlite3_bind_int64(statement, 1, raw)
+            sqlite3_bind_int(statement, 2, Int32(sqlLimit ?? -1))
         }
 
         try reader.run(sql, bind: bind, row: { statement in
+            guard out.count < limit else { return }
+
             var text = SQLiteReader.text(statement, 3) ?? ""
 
             if text.isEmpty, let bytes = sqlite3_column_blob(statement, 4) {
@@ -102,16 +108,30 @@ public struct MessagesReader: Sendable {
             let displayName = SQLiteReader.text(statement, 6) ?? ""
             let hasAttachment = sqlite3_column_int(statement, 7) != 0
 
-            out.append(ChatMessage(
+            let message = ChatMessage(
                 date: Self.appleDate(sqlite3_column_int64(statement, 0)),
                 chat: displayName.isEmpty ? (names?(identifier) ?? identifier) : displayName,
                 sender: fromMe ? "me" : (names?(handle) ?? handle),
                 fromMe: fromMe,
                 text: text,
                 kind: text.isEmpty && hasAttachment ? "attachment" : nil
-            ))
+            )
+
+            if keep(message) {
+                out.append(message)
+            }
         })
 
         return out
+    }
+
+    public func recent(sinceHours: Int, limit: Int, now: Date = Date(), names: (@Sendable (String) -> String?)? = nil) throws -> [ChatMessage] {
+        try scan(since: now.addingTimeInterval(-Double(sinceHours) * 3600), limit: limit, sqlLimit: limit, names: names, keep: { _ in true })
+    }
+
+    public func search(query: String, sinceDays: Int, limit: Int, now: Date = Date(), names: (@Sendable (String) -> String?)? = nil) throws -> [ChatMessage] {
+        try scan(since: now.addingTimeInterval(-Double(sinceDays) * 86400), limit: limit, sqlLimit: nil, names: names, keep: { message in
+            Self.matches(message.text, query) || Self.matches(message.chat, query) || Self.matches(message.sender, query)
+        })
     }
 }

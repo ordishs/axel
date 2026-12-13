@@ -33,8 +33,18 @@ public struct WhatsAppReader: Sendable {
     }
 
     public func recent(sinceHours: Int, limit: Int, now: Date = Date()) throws -> [ChatMessage] {
+        try list(since: now.addingTimeInterval(-Double(sinceHours) * 3600), limit: limit, query: nil)
+    }
+
+    public func search(query: String, sinceDays: Int, limit: Int, now: Date = Date()) throws -> [ChatMessage] {
+        try list(since: now.addingTimeInterval(-Double(sinceDays) * 86400), limit: limit, query: query)
+    }
+
+    func list(since date: Date, limit: Int, query: String?) throws -> [ChatMessage] {
         var out: [ChatMessage] = []
-        let since = now.addingTimeInterval(-Double(sinceHours) * 3600).timeIntervalSinceReferenceDate
+        let since = date.timeIntervalSinceReferenceDate
+        let pattern = query.map { "%" + SQLiteReader.escapeLike($0) + "%" }
+        let match = pattern == nil ? "" : "AND (m.ZTEXT LIKE ?3 ESCAPE '\\' OR s.ZPARTNERNAME LIKE ?3 ESCAPE '\\' OR m.ZPUSHNAME LIKE ?3 ESCAPE '\\' OR g.ZCONTACTNAME LIKE ?3 ESCAPE '\\')"
 
         let sql = """
         SELECT m.ZMESSAGEDATE, m.ZISFROMME, m.ZFROMJID, m.ZPUSHNAME, m.ZTEXT, m.ZMESSAGETYPE,
@@ -45,6 +55,7 @@ public struct WhatsAppReader: Sendable {
         WHERE s.ZSESSIONTYPE IN (0, 1)
           AND m.ZMESSAGETYPE != 6
           AND m.ZMESSAGEDATE >= ?1
+          \(match)
         ORDER BY m.ZMESSAGEDATE DESC
         LIMIT ?2
         """
@@ -52,6 +63,10 @@ public struct WhatsAppReader: Sendable {
         let bind: (OpaquePointer) -> Void = { statement in
             sqlite3_bind_double(statement, 1, since)
             sqlite3_bind_int(statement, 2, Int32(limit))
+
+            if let pattern {
+                SQLiteReader.bind(statement, 3, pattern)
+            }
         }
 
         try reader.run(sql, bind: bind, row: { statement in

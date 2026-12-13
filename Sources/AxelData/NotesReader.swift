@@ -212,4 +212,38 @@ public struct NotesReader: Sendable {
 
         return hits
     }
+
+    public func read(id: String, maxChars: Int) throws -> Note? {
+        var note: Note?
+
+        let sql = """
+        SELECT n.ZTITLE1, COALESCE(f.ZTITLE2, ''), n.ZMODIFICATIONDATE1, d.ZDATA
+        FROM ZICCLOUDSYNCINGOBJECT n
+        JOIN ZICNOTEDATA d ON d.Z_PK = n.ZNOTEDATA
+        LEFT JOIN ZICCLOUDSYNCINGOBJECT f ON f.Z_PK = n.ZFOLDER
+        WHERE \(Self.visible) AND n.ZIDENTIFIER = ?1
+        """
+
+        try reader.run(sql, bind: { SQLiteReader.bind($0, 1, id) }, row: { statement in
+            let length = Int(sqlite3_column_bytes(statement, 3))
+            var body = ""
+
+            if length > 0, let blob = sqlite3_column_blob(statement, 3) {
+                body = NoteBody.text(fromGzip: Data(bytes: blob, count: length)) ?? ""
+            }
+
+            body = TextSafety.stripHidden(body)
+
+            note = Note(
+                id: id,
+                title: TextSafety.stripHidden(SQLiteReader.text(statement, 0) ?? ""),
+                folder: SQLiteReader.text(statement, 1) ?? "",
+                modified: Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, 2)),
+                text: String(body.prefix(maxChars)),
+                truncated: body.count > maxChars
+            )
+        })
+
+        return note
+    }
 }

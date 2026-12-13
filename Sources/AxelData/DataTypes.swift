@@ -141,3 +141,41 @@ public struct NoteHit: Sendable, Equatable {
         self.excerpt = excerpt
     }
 }
+
+public struct MailMessage: Sendable, Equatable {
+    public var item: MailItem
+    public var to: [String]
+    public var cc: [String]
+    public var body: String
+    public var bodyAvailable: Bool
+    public var truncated: Bool
+    public var attachments: [String]
+
+    public init(item: MailItem, to: [String] = [], cc: [String] = [], body: String, bodyAvailable: Bool = true, truncated: Bool = false, attachments: [String] = []) {
+        self.item = item
+        self.to = to
+        self.cc = cc
+        self.body = body
+        self.bodyAvailable = bodyAvailable
+        self.truncated = truncated
+        self.attachments = attachments
+    }
+}
+
+public struct Note: Sendable, Equatable {
+    public var id: String
+    public var title: String
+    public var folder: String
+    public var modified: Date
+    public var text: String
+    public var truncated: Bool
+
+    public init(id: String, title: String, folder: String, modified: Date, text: String, truncated: Bool = false) {
+        self.id = id
+        self.title = title
+        self.folder = folder
+        self.modified = modified
+        self.text = text
+        self.truncated = truncated
+    }
+}
