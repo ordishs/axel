@@ -498,7 +498,7 @@ Not tested: a run on a day that has calendar events or reminders, and a wake fro
 - Two faults found and fixed: a call longer than 30 s lost its connection, and a message
   search without the Contacts permission took 8 to 32 s. Both now take under 1 s.
 
-Not tested: a real session of localcode against Axel.
+A real session of localcode against Axel worked on the Mac of the user (2026-12-13). The activity log of Axel shows the calls.
 
 ## 12. Later versions
 
