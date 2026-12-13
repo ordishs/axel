@@ -31,7 +31,7 @@ them are not technical, and many have a Mac with 16 GB of memory.
 - Free chat with the model.
 - Steps that write or send (reminders, notes, mail). The recipe file format leaves room for them.
 - Code plugins. Data sources that users add.
-- An MCP server for other clients. MacCP continues to do that.
+- An MCP server for other clients. (Version 0.2 adds one as an advanced option. See section 8.13.)
 - Intel Macs. Macs with 8 GB of memory.
 - The Mac App Store.
 
@@ -176,7 +176,7 @@ Rules:
 - Axel owns the vocabulary of `read` actions. It is not a copy of the MacCP tool names or
   arguments. Axel maps each action to its data access module. (My call: the file format must
   stay stable when the readers change.)
-- `read` actions in version 1, each a list read that needs no id from an earlier step:
+- `read` actions that return a list and need no earlier step:
 
   | Action | Arguments |
   |---|---|
@@ -187,11 +187,24 @@ Rules:
   | `messages.recent` | `since_hours`, `limit` |
   | `whatsapp.recent` | `since_hours`, `limit` |
   | `notes.search` | `query`, `limit` |
+  | `messages.search` | `query`, `since_days`, `limit` (version 0.2) |
+  | `whatsapp.search` | `query`, `since_days`, `limit` (version 0.2) |
+
+- `read` actions that take the output of an earlier step (version 0.2). `from` names that step:
+
+  | Action | `from` | Arguments |
+  |---|---|---|
+  | `mail.read` | mail data | `limit` 1 to 20 (default 5), `chars` 200 to 20,000 (default 4,000) |
+  | `notes.read` | notes data | the same |
+
+  The step reads the full text of the first `limit` items and puts it in place of the preview
+  or the excerpt. The recipe never holds an id. (My call: an id in a file is not stable and
+  means nothing to the user.) A `from` that names other data is an error at load time.
 
 - Dates in a recipe are relative. Axel turns them into exact local-time windows at run time.
   `today` is the local calendar day, not the next 24 hours.
-- Reads that need an id (one full mail, one full note) are not in version 1. The mail text is
-  the preview from the Mail index, trimmed to `preview_chars`. A full-body read is a later step kind.
+- In `mail.list` and `mail.search` the mail text is the preview from the Mail index, trimmed to
+  `preview_chars`. `mail.read` gives the full body.
 - `shape` actions take named data (`from`) and return named data (`as`). (My call, and a
   compatibility commitment, so it is small.)
   - `filter` keeps the items that match every line of `where`. A line is one field and one
@@ -332,6 +345,10 @@ The line at the foot of the window is always present and always true:
 When the user saves an external address that is not on this Mac, Axel asks for one
 confirmation that names the host.
 
+While the access for other apps is on (section 8.13), the line is in the warning colour and
+says "Other apps on this Mac can read your data through Axel". With a remote model, it shows
+both texts.
+
 Axel itself makes network requests for two purposes only: the model download and the app
 update check. Settings lists both.
 
@@ -381,6 +398,33 @@ with a message that names the switch.
 - Built-in model: one end-to-end test that loads a real small model and checks a real reply.
   It runs on a developer Mac, not in every test run.
 - Data access: the reader tests from MacCP, adapted to the typed API, with fixture databases.
+
+### 8.13 Access for other apps (MCP), version 0.2
+
+Decision of the user, 2026-12-13: Axel can serve its reads to other apps on the Mac, for
+example localcode. It is an advanced option with a clear warning.
+
+Rules:
+
+- Off by default. The switch is in Settings under "Advanced: access for other apps".
+- The switch opens a warning first. The warning names the enabled sources and states: another
+  app can read and search them; Axel cannot control what that app does with the data; a cloud
+  model in that app takes the data off the Mac; mail and messages can hold instructions for an
+  agent; access is read only. The user ticks "I understand" before "Turn on access" works.
+- The service listens on `127.0.0.1` only, port 7823 by default, path `/mcp`. It refuses a
+  request whose `Host` or `Origin` is not this Mac.
+- Each app has its own token. Axel shows a token one time, with a ready configuration block,
+  and stores only its SHA-256 hash in `mcp-clients.json` (mode 0600). The user can remove a
+  client at any time.
+- Read only. The tools are the `read` actions of section 8.2 with `_` in place of `.`:
+  `mail_list`, `mail_search`, `mail_read`, `calendar_events`, `reminders_list`,
+  `messages_recent`, `messages_search`, `whatsapp_recent`, `whatsapp_search`, `notes_search`,
+  `notes_read`. `mail_read` and `notes_read` take an `id` from a list result.
+- A source that is off in Settings has no tool, and a call to it is refused.
+- Axel logs each call in `mcp-log.jsonl` (mode 0600): time, client, tool, arguments and the
+  count of items. It does not log the data. Settings shows the last 50 calls.
+- The privacy line changes while the service is on (section 8.9).
+- A port that another app uses gives a clear status text. The setting stays on.
 
 ## 9. Left to the builder
 
@@ -442,6 +486,19 @@ Quality notes from these runs:
 With all permissions granted, the installed app completed a run in 5 s with no problem line: 60 mail, 57 after the filter, 15 messages, 0 calendar events and 0 reminders. The same day had 0 events and 0 reminders through MacCP.
 
 Not tested: a run on a day that has calendar events or reminders, and a wake from real sleep (the frozen-app check and the scheduler tests cover the rule, not the wake notification).
+
+### 11.2 Version 0.2, search, full text and MCP access, 2026-12-13
+
+- Full suite with the real model: 391 tests, 0 failures.
+- A recipe with `mail.read`, `messages.search` and `notes.read` completed on real data in the
+  signed build: 10 mail listed, 3 read in full, 1 message found, 1 note read in full.
+- The MCP service in the signed build: `initialize` and `tools/list` answer, all 11 tools
+  return real data, 40 of 40 mail bodies were available, no token and a wrong token give 401,
+  a foreign `Host` gives 403, and the listener binds `127.0.0.1` only.
+- Two faults found and fixed: a call longer than 30 s lost its connection, and a message
+  search without the Contacts permission took 8 to 32 s. Both now take under 1 s.
+
+Not tested: a real session of localcode against Axel.
 
 ## 12. Later versions
 
