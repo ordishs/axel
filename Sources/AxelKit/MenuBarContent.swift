@@ -65,6 +65,7 @@ public struct MenuBarLabel: View {
         icon
             .accessibilityLabel(model.unreadCount > 0 ? "Axel, \(model.unreadCount) unread results" : "Axel")
             .onChange(of: model.openRequests) {
+                DockPresence.show()
                 openWindow(id: "main")
                 NSApplication.shared.activate(ignoringOtherApps: true)
             }

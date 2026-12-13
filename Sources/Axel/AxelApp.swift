@@ -50,6 +50,18 @@ enum Composition {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let center = NotificationCenter.default
+
+        center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
+            let closing = note.object as? NSWindow
+
+            MainActor.assumeIsolated { DockPresence.update(closing: closing) }
+        }
+
+        center.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { DockPresence.update() }
+        }
+
         Task { @MainActor in
             await Composition.model.start()
         }
@@ -57,6 +69,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !flag else { return true }
+
+        Task { @MainActor in
+            Composition.model.requestOpen(resultID: nil)
+        }
+
+        return false
     }
 }
 
@@ -80,6 +102,18 @@ struct AxelApp: App {
                     NSApplication.shared.orderFrontStandardAboutPanel(options: [.credits: NSAttributedString(string: OnboardingModel.strapline, attributes: [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)])])
                     NSApplication.shared.activate(ignoringOtherApps: true)
                 }
+            }
+
+            CommandGroup(replacing: .appTermination) {
+                Button("Close Axel Window") {
+                    DockPresence.closeWindows(NSApp.windows)
+                }
+                .keyboardShortcut("q")
+
+                Button("Quit Axel Completely") {
+                    NSApplication.shared.terminate(nil)
+                }
+                .keyboardShortcut("q", modifiers: [.command, .option])
             }
         }
 
