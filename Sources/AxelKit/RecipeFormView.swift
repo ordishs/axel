@@ -189,6 +189,35 @@ struct StepCard: View {
     }
 }
 
+struct InsertStepMenu: View {
+    let form: RecipeFormModel
+    let position: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack { Divider() }
+
+            Menu {
+                Button("Read data") { form.addStep(.read, at: position) }
+                Button("Shape data") { form.addStep(.shape, at: position) }
+                Button("Ask the model") { form.addStep(.ask, at: position) }
+
+                if !form.hasShow {
+                    Button("Show the result") { form.addStep(.show) }
+                }
+            } label: {
+                Label("Add step here", systemImage: "plus.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .foregroundStyle(.secondary)
+            .help("Add a new step at this position")
+
+            VStack { Divider() }
+        }
+    }
+}
+
 public struct RecipeFormView: View {
     let form: RecipeFormModel
     let title: String
@@ -229,19 +258,16 @@ public struct RecipeFormView: View {
                     Text("Steps").font(.headline)
 
                     ForEach(Array(form.steps.enumerated()), id: \.offset) { index, _ in
+                        if form.insertPositions.contains(index) {
+                            InsertStepMenu(form: form, position: index)
+                        }
+
                         StepCard(form: form, index: index, problems: problems.filter { $0.step == index })
                     }
 
-                    Menu("Add step") {
-                        Button("Read data") { form.addStep(.read) }
-                        Button("Shape data") { form.addStep(.shape) }
-                        Button("Ask the model") { form.addStep(.ask) }
-
-                        if !form.steps.contains(where: { if case .show = $0 { return true } else { return false } }) {
-                            Button("Show the result") { form.addStep(.show) }
-                        }
+                    if form.insertPositions.contains(form.steps.count) {
+                        InsertStepMenu(form: form, position: form.steps.count)
                     }
-                    .fixedSize()
 
                     if let saveError {
                         Label(saveError, systemImage: "xmark.octagon.fill").foregroundStyle(.red)

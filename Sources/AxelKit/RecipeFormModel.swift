@@ -163,9 +163,20 @@ public enum StepKind: CaseIterable, Sendable {
         return "\(base)\(number)"
     }
 
-    public func addStep(_ kind: StepKind) {
+    public var hasShow: Bool {
+        steps.contains { if case .show = $0 { return true } else { return false } }
+    }
+
+    public var insertPositions: [Int] {
         let showIndex = steps.lastIndex { if case .show = $0 { return true } else { return false } }
-        let index = showIndex ?? steps.count
+
+        return Array(0...(showIndex ?? steps.count))
+    }
+
+    public func addStep(_ kind: StepKind, at position: Int? = nil) {
+        let showIndex = steps.lastIndex { if case .show = $0 { return true } else { return false } }
+        let end = showIndex ?? steps.count
+        let index = min(max(position ?? end, 0), end)
         let datasets = names(before: index).filter(\.isDataset).map(\.name)
 
         switch kind {

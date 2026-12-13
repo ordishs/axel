@@ -65,6 +65,54 @@ final class RecipeFormModelTests: XCTestCase {
         XCTAssertEqual(form.steps.count, 5)
     }
 
+    func testAddStepAtAPositionInsertsThere() {
+        let form = RecipeFormModel(recipe: nil, enabled: all)
+
+        form.addStep(.read, at: 0)
+
+        XCTAssertEqual(form.steps.count, 4)
+
+        guard case .read(.mailList, as: "mail2") = form.steps[0], case .read(.mailList, as: "mail") = form.steps[1] else {
+            return XCTFail("\(form.steps)")
+        }
+    }
+
+    func testAddAskAtAPositionUsesOnlyTheDataBeforeIt() throws {
+        let form = RecipeFormModel(recipe: try starter(), enabled: all)
+        let firstAsk = try XCTUnwrap(form.steps.firstIndex { if case .ask = $0 { return true } else { return false } })
+
+        form.addStep(.ask, at: 1)
+
+        guard case .ask(_, with: let names, as: _) = form.steps[1] else { return XCTFail("\(form.steps[1])") }
+
+        XCTAssertEqual(names, ["mail"])
+        XCTAssertEqual(form.steps.count, try starter().steps.count + 1)
+        XCTAssertGreaterThan(firstAsk, 1)
+    }
+
+    func testAddStepAfterShowGoesBeforeShow() {
+        let form = RecipeFormModel(recipe: nil, enabled: all)
+
+        form.addStep(.shape, at: 99)
+        form.addStep(.read, at: -5)
+
+        XCTAssertEqual(form.steps.count, 5)
+
+        guard case .read = form.steps[0], case .shape = form.steps[3], case .show = form.steps[4] else {
+            return XCTFail("\(form.steps)")
+        }
+    }
+
+    func testInsertPositionsStopBeforeShow() {
+        let form = RecipeFormModel(recipe: nil, enabled: all)
+
+        XCTAssertEqual(form.insertPositions, [0, 1, 2])
+
+        form.removeStep(at: 2)
+
+        XCTAssertEqual(form.insertPositions, [0, 1, 2])
+    }
+
     func testRemovingAReadMakesTheAskInvalid() {
         let form = RecipeFormModel(recipe: nil, enabled: all)
 
