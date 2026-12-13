@@ -106,7 +106,7 @@ struct FieldBox: ViewModifier {
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
             .frame(width: width)
-            .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 7))
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.primary.opacity(0.14)))
     }
 }
@@ -275,7 +275,7 @@ struct ModelSection: View {
                     }
                     .padding(.vertical, 10)
                 } else {
-                    SettingRow(title: "Recommended model", detail: "\(entry.folderName), \(String(format: "%.1f", entry.sizeGB)) GB. This download is the only time Axel uses the internet.") {
+                    SettingRow(title: "Recommended model", detail: "\(entry.folderName), \(String(format: "%.1f", entry.sizeGB)) GB. Your personal data is not part of the download.") {
                         Button("Download") {
                             Task { await settings.downloadRecommended() }
                         }
@@ -531,7 +531,7 @@ struct McpSection: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(9)
-                            .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 7))
+                            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
 
                         HStack {
                             Button("Copy configuration") { copy(config) }
@@ -587,6 +587,19 @@ public struct SettingsView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
+                SettingsCard(title: "Appearance", summary: "System follows the appearance of your Mac.") {
+                    SettingRow(title: "Window appearance", detail: "Applies to Axel windows and dialogs.") {
+                        Picker("Window appearance", selection: Binding(get: { settings.app.settings.appearance }, set: settings.setAppearance)) {
+                            ForEach(AppAppearance.allCases, id: \.self) { appearance in
+                                Text(appearance.rawValue.capitalized).tag(appearance)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                    }
+                }
+
                 SourcesSection(settings: settings)
                 ModelSection(settings: settings)
 
@@ -610,8 +623,9 @@ public struct SettingsView: View {
                 }
 
                 SettingsCard(title: "Network", summary: "What Axel sends and receives on the internet.") {
-                    SettingRow(title: "Model download", detail: "Axel uses the internet for one thing: the model download. Your data is not part of it.") {
-                        Image(systemName: "lock.fill").foregroundStyle(.secondary)
+                    SettingRow(title: "Recipe data", detail: settings.app.privacyNotice.text) {
+                        Image(systemName: settings.app.privacyNotice.warning ? "exclamationmark.triangle.fill" : "lock.fill")
+                            .foregroundStyle(settings.app.privacyNotice.warning ? Color.orange : .secondary)
                     }
                 }
 

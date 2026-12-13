@@ -20,6 +20,7 @@ public enum StepKind: CaseIterable, Sendable {
     public var name: String
     public var trigger: Trigger
     public var steps: [Step]
+    var expandedSteps = IndexSet()
 
     @ObservationIgnored private let enabled: Set<Source>
 
@@ -40,6 +41,7 @@ public enum StepKind: CaseIterable, Sendable {
                 .ask(text: Self.defaultAsk, with: ["mail"], as: "answer"),
                 .show("answer"),
             ]
+            expandedSteps.insert(0)
         }
     }
 
@@ -191,19 +193,30 @@ public enum StepKind: CaseIterable, Sendable {
         case .show:
             guard showIndex == nil else { return }
 
-            steps.append(.show(names(before: index).last { !$0.isDataset }?.name ?? ""))
+            steps.insert(.show(names(before: index).last { !$0.isDataset }?.name ?? ""), at: index)
         }
+
+        expandedSteps.shift(startingAt: index, by: 1)
+        expandedSteps.insert(index)
     }
 
     public func removeStep(at index: Int) {
         guard steps.indices.contains(index) else { return }
 
         steps.remove(at: index)
+        expandedSteps.remove(index)
+        expandedSteps.shift(startingAt: index + 1, by: -1)
     }
 
     public func moveStep(from: Int, to: Int) {
         guard steps.indices.contains(from), steps.indices.contains(to), from != to else { return }
 
-        steps.insert(steps.remove(at: from), at: to)
+        let expanded = expandedSteps.contains(from)
+        let step = steps[from]
+
+        removeStep(at: from)
+        steps.insert(step, at: to)
+        expandedSteps.shift(startingAt: to, by: 1)
+        if expanded { expandedSteps.insert(to) }
     }
 }

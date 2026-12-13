@@ -7,6 +7,16 @@ struct OnboardingPermissionRow: View {
     let onboarding: OnboardingModel
     let item: PermissionItem
 
+    var benefit: String {
+        switch item.permission {
+        case .calendars: return "Include upcoming meetings in your digest."
+        case .reminders: return "See tasks that are due or overdue."
+        case .contacts: return "Show contact names alongside messages."
+        case .fullDiskAccess:
+            return "Read selected sources for your recipes: " + item.neededBy.map(\.displayName).joined(separator: ", ") + "."
+        }
+    }
+
     var blocked: [String] { onboarding.blockedRecipes(by: item.permission) }
 
     var body: some View {
@@ -16,8 +26,6 @@ struct OnboardingPermissionRow: View {
                     .foregroundStyle(item.state == .granted ? .green : .secondary)
 
                 Text(item.permission.displayName).fontWeight(.medium)
-
-                Text("for \(item.neededBy.map(\.displayName).joined(separator: ", "))").foregroundStyle(.secondary)
 
                 Spacer()
 
@@ -33,6 +41,8 @@ struct OnboardingPermissionRow: View {
                     }
                 }
             }
+
+            Text(benefit).font(.callout).foregroundStyle(.secondary)
 
             if item.state != .granted {
                 if item.permission == .fullDiskAccess {
@@ -83,18 +93,24 @@ public struct OnboardingView: View {
 
     @ViewBuilder var welcome: some View {
         VStack(spacing: 14) {
-            Image(systemName: "lock.shield").font(.system(size: 52)).foregroundStyle(.tint)
-
-            Text("Axel").font(.system(size: 40, weight: .bold))
-
+            Image(nsImage: NSApplication.shared.applicationIconImage)
+                .resizable()
+                .frame(width: 64, height: 64)
+                .accessibilityHidden(true)
+            Text("Axel").font(.largeTitle.bold())
             Text(OnboardingModel.strapline).font(.title3).foregroundStyle(.secondary)
 
             VStack(alignment: .leading, spacing: 8) {
-                Label("Axel reads your mail, calendar and messages for you.", systemImage: "tray.full")
-                Label("A language model on this Mac writes the summary.", systemImage: "cpu")
-                Label("Nothing leaves this Mac.", systemImage: "lock.fill")
+                Label("Example daily digest", systemImage: "sunrise").font(.headline)
+                Text("11:00  ·  Design review")
+                Text("Maya asked you to confirm Friday’s delivery.")
             }
-            .padding(.top, 12)
+            .padding(16)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+
+            Text("Axel reads the sources you choose. With the built-in model, your digest is written on this Mac.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -120,7 +136,7 @@ public struct OnboardingView: View {
             Text("Choose a model").font(.title2).fontWeight(.semibold)
 
             if let entry = onboarding.recommended {
-                Text("The model runs on this Mac. The download is the only time that Axel uses the internet.")
+                Text("Download the built-in model to write digests on this Mac. Your personal data is not part of the download.")
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -170,7 +186,7 @@ public struct OnboardingView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             } else if settings.usesExternal {
-                Text("Axel uses your external model server at \(settings.app.privacy == .local ? "this Mac" : settings.app.privacy.text).").font(.callout).foregroundStyle(settings.app.privacy == .local ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
+                Text(settings.app.privacyNotice.text).font(.callout).foregroundStyle(settings.app.privacyNotice.warning ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
             }
 
             if let error {
@@ -181,15 +197,18 @@ public struct OnboardingView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            Group {
-                switch onboarding.page {
-                case .welcome: welcome
-                case .permissions: permissions
-                case .model: model
+            ScrollView {
+                VStack(alignment: .leading) {
+                    switch onboarding.page {
+                    case .welcome: welcome
+                    case .permissions: permissions
+                    case .model: model
+                    }
                 }
+                .frame(maxWidth: 560)
+                .padding(28)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 560, maxHeight: .infinity)
-            .padding(28)
 
             Divider()
 

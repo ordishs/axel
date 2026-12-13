@@ -121,7 +121,7 @@ final class StarterRecipesTests: XCTestCase {
         XCTAssertFalse(text.contains("The user message holds data"))
         XCTAssertFalse(text.contains("Never invent items."))
         XCTAssertTrue(text.hasPrefix("You write a daily digest that answers \"What do I need to do today?\"."))
-        XCTAssertTrue(text.contains("NEEDS YOUR REPLY OR ACTION"))
+        XCTAssertTrue(text.contains("Needs your reply or action"))
         XCTAssertTrue(text.contains("Start the reply with the first heading. Write nothing before or after it."))
         XCTAssertEqual(with, ["calendar", "reminders", "mail", "messages"])
     }
@@ -165,6 +165,7 @@ final class SettingsTests: XCTestCase {
         var settings = Settings.initial
 
         settings.enabledSources = [.notes, .whatsapp]
+        settings.appearance = .dark
         settings.contactNames = true
         settings.model = .external(ExternalConfig(address: "http://127.0.0.1:8123/v1", model: "Qwen", contextTokens: 64000))
         settings.modelFolders = ["/Users/x/models"]

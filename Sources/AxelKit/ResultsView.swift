@@ -16,11 +16,11 @@ struct ResultBody: View {
 
         for (index, section) in Presentation.resultSections(text).enumerated() {
             if index > 0 {
-                add("\n\n", .system(size: 14))
+                add("\n\n", .title2)
             }
 
             if let heading = section.heading {
-                add(heading, .headline)
+                add(heading, .title3.weight(.semibold))
             }
 
             for (position, item) in section.items.enumerated() {
@@ -32,7 +32,7 @@ struct ResultBody: View {
 
                 for run in styled.runs {
                     let intent = run.inlinePresentationIntent ?? []
-                    var font = intent.contains(.code) ? Font.body.monospaced() : Font.body.monospacedDigit()
+                    var font = intent.contains(.code) ? Font.body.monospaced() : Font.body
 
                     if intent.contains(.stronglyEmphasized) {
                         font = font.bold()
@@ -62,6 +62,7 @@ struct ResultBody: View {
 
             if !result.outcome.text.isEmpty {
                 Text(Self.styled(result.outcome.text))
+                    .lineSpacing(2)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -106,7 +107,6 @@ struct ResultHeading: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol.name).foregroundStyle(symbol.color)
 
             if showName {
                 Text(result.outcome.recipeName).fontWeight(.medium)
@@ -115,7 +115,13 @@ struct ResultHeading: View {
             Text(Presentation.runTime(result.outcome.started, now: Date(), calendar: .current))
                 .fontWeight(showName ? .regular : .medium)
 
-            Text(Presentation.stateText(result.outcome)).foregroundStyle(.secondary)
+            Label {
+                Text(Presentation.stateText(result.outcome))
+                    .foregroundStyle(result.outcome.state == .completed ? Color.secondary : .primary)
+                    .fontWeight(result.outcome.state == .completed ? .regular : .semibold)
+            } icon: {
+                Image(systemName: symbol.name).foregroundStyle(symbol.color)
+            }
 
             if result.unread {
                 Circle().fill(Color.accentColor).frame(width: 7, height: 7).accessibilityLabel("Unread")
@@ -180,7 +186,9 @@ struct ResultsView: View {
                         Divider()
                     }
                 }
-                .padding(20)
+                .frame(maxWidth: 680, alignment: .leading)
+                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .onChange(of: model.focusedResultID, initial: true) {
                 if let id = model.focusedResultID {

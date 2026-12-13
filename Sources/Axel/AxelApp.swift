@@ -66,6 +66,13 @@ struct AxelApp: App {
     var body: some Scene {
         Window("Axel", id: "main") {
             MainWindow(model: Composition.model, settings: Composition.settings)
+                .onChange(of: Composition.model.settings.appearance, initial: true) {
+                    switch Composition.model.settings.appearance {
+                    case .system: NSApp.appearance = nil
+                    case .light: NSApp.appearance = NSAppearance(named: .aqua)
+                    case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+                    }
+                }
         }
         .commands {
             CommandGroup(replacing: .appInfo) {

@@ -1,7 +1,7 @@
 import AppKit
 import AxelCore
 import AxelData
-import AxelKit
+@testable import AxelKit
 import SwiftUI
 import XCTest
 
@@ -28,6 +28,7 @@ final class RecipeFormViewTests: XCTestCase {
     func testFormSurvivesTheRemovalOfEachStep() throws {
         let recipe = try RecipeCodec.decode(StarterRecipes.dailyDigestYAML)
         let form = RecipeFormModel(recipe: recipe, enabled: Set(Source.allCases))
+        form.expandedSteps = IndexSet(form.steps.indices)
         let window = show(form)
 
         settle(window)
@@ -52,6 +53,7 @@ final class RecipeFormViewTests: XCTestCase {
     func testFormSurvivesAMoveAndARemovalInOneUpdate() throws {
         let recipe = try RecipeCodec.decode(StarterRecipes.dailyDigestYAML)
         let form = RecipeFormModel(recipe: recipe, enabled: Set(Source.allCases))
+        form.expandedSteps = IndexSet(form.steps.indices)
         let window = show(form)
 
         settle(window)
@@ -88,9 +90,35 @@ final class RecipeFormViewTests: XCTestCase {
         return nil
     }
 
+    func testInsertedStepOpensAndStaysExpandedWhenMoved() throws {
+        let form = RecipeFormModel(recipe: try RecipeCodec.decode(StarterRecipes.dailyDigestYAML), enabled: Set(Source.allCases))
+        let window = show(form)
+        defer { window.close() }
+
+        settle(window)
+        XCTAssertTrue(form.expandedSteps.isEmpty)
+        XCTAssertNil(textView(in: window.contentView))
+
+        form.addStep(.ask, at: 4)
+        settle(window)
+        XCTAssertEqual(form.expandedSteps, IndexSet(integer: 4))
+        XCTAssertEqual(textView(in: window.contentView)?.string, RecipeFormModel.defaultAsk)
+
+        form.moveStep(from: 4, to: 5)
+        settle(window)
+        XCTAssertEqual(form.expandedSteps, IndexSet(integer: 5))
+        XCTAssertEqual(textView(in: window.contentView)?.string, RecipeFormModel.defaultAsk)
+
+        form.removeStep(at: 5)
+        settle(window)
+        XCTAssertTrue(form.expandedSteps.isEmpty)
+        XCTAssertNil(textView(in: window.contentView))
+    }
+
     func testCursorStaysInPlaceWhenTextIsTypedInTheMiddleOfARequest() throws {
         let recipe = try RecipeCodec.decode(StarterRecipes.dailyDigestYAML)
         let form = RecipeFormModel(recipe: recipe, enabled: Set(Source.allCases))
+        form.expandedSteps = IndexSet(form.steps.indices)
         let window = show(form)
 
         settle(window)
@@ -135,6 +163,7 @@ final class RecipeFormViewTests: XCTestCase {
     func testCursorStaysInPlaceInEachSingleLineField() throws {
         let recipe = try RecipeCodec.decode(StarterRecipes.dailyDigestYAML)
         let form = RecipeFormModel(recipe: recipe, enabled: Set(Source.allCases))
+        form.expandedSteps = IndexSet(form.steps.indices)
         let window = show(form)
 
         settle(window)

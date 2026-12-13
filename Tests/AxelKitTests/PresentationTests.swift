@@ -54,10 +54,10 @@ final class PresentationTests: XCTestCase {
         let text = "TODAY'S CALENDAR\n\nREMINDERS DUE\n\nNEEDS YOUR REPLY OR ACTION\nNora via iMessage: Confirm the policy.\nAcme Tools via Mail: Book a demo by 15 December.\n\nSKIPPED\nSkipped 57 emails."
 
         XCTAssertEqual(Presentation.resultSections(text), [
-            ResultSection(heading: "TODAY'S CALENDAR", items: []),
-            ResultSection(heading: "REMINDERS DUE", items: []),
-            ResultSection(heading: "NEEDS YOUR REPLY OR ACTION", items: ["Nora via iMessage: Confirm the policy.", "Acme Tools via Mail: Book a demo by 15 December."]),
-            ResultSection(heading: "SKIPPED", items: ["Skipped 57 emails."]),
+            ResultSection(heading: "Today's calendar", items: []),
+            ResultSection(heading: "Reminders due", items: []),
+            ResultSection(heading: "Needs your reply or action", items: ["Nora via iMessage: Confirm the policy.", "Acme Tools via Mail: Book a demo by 15 December."]),
+            ResultSection(heading: "Skipped", items: ["Skipped 57 emails."]),
         ])
     }
 

@@ -32,11 +32,11 @@ public enum StarterRecipes {
           - A mail or message that asks the user a question, asks for a decision, has a deadline, or waits for a reply.
           - Skip newsletters, marketing, automatic notifications and chat noise. Count them in one line at the end.
           Reply format. Plain text only, no markdown symbols, no tables. At most 300 words. Use these headings in this order and leave out an empty heading. Put a blank line before each heading. Each item is its own short paragraph:
-          TODAY'S CALENDAR
-          REMINDERS DUE
-          NEEDS YOUR REPLY OR ACTION
+          Today's calendar
+          Reminders due
+          Needs your reply or action
           One or two sentences per item: who, what they want, and where it is (Mail, iMessage or WhatsApp). Most urgent first. List only items that need a reply or an action.
-          SKIPPED
+          Skipped
           One line, for example "Skipped 14 newsletters and notifications."
           Start the reply with the first heading. Write nothing before or after it.
         with: [calendar, reminders, mail, messages]

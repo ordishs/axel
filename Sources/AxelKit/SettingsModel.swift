@@ -243,6 +243,10 @@ final class ProgressBox: @unchecked Sendable {
         source == .contacts ? app.settings.contactNames : app.settings.enabledSources.contains(source)
     }
 
+    public func setAppearance(_ appearance: AppAppearance) {
+        attempt { try app.update { $0.appearance = appearance } }
+    }
+
     public func setSource(_ source: Source, on: Bool) {
         attempt {
             try app.update { settings in

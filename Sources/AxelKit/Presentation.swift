@@ -66,6 +66,14 @@ public enum Presentation {
         return out.trimmingCharacters(in: .whitespaces)
     }
 
+    // Recognize the starter recipe’s plain-text sections, including older saved results.
+    static let digestHeadings = ["Today's calendar", "Reminders due", "Needs your reply or action", "Skipped"]
+
+    static func digestHeading(_ text: String) -> String? {
+        let title = headingText(text).replacingOccurrences(of: "’", with: "'")
+        return digestHeadings.first { $0.caseInsensitiveCompare(title) == .orderedSame }
+    }
+
     static func markdownHeading(_ line: String) -> String? {
         let hashes = line.prefix { $0 == "#" }.count
 
@@ -105,7 +113,7 @@ public enum Presentation {
                 continue
             }
 
-            if let heading = markdownHeading(line) {
+            if let heading = markdownHeading(line) ?? digestHeading(line) {
                 sections.append(ResultSection(heading: heading, items: []))
 
                 continue

@@ -116,10 +116,18 @@ struct StepCard: View {
 
     private func title(_ step: Step) -> String {
         switch step {
-        case .read: return "Read"
-        case .shape: return "Shape"
+        case .read(let action, _):
+            let source = action.source.displayName
+            switch action {
+            case .mailList(let days, _, _, _): return "Read \(source) · Past \(days) d"
+            case .messagesRecent(let hours, _), .whatsappRecent(let hours, _): return "Read \(source) · Past \(hours) h"
+            case .calendarEvents(let range): return "Read \(source) · \(ReadTitles.range(range))"
+            case .remindersList(let due): return "Read \(source) · \(ReadTitles.due(due))"
+            default: return ReadTitles.title(action.name)
+            }
+        case .shape(let action, let from, _): return "\(action.name.capitalized) \(from)"
         case .ask: return "Ask the model"
-        case .show: return "Show"
+        case .show(let name): return "Show \(name)"
         }
     }
 
@@ -148,53 +156,64 @@ struct StepCard: View {
         let before = form.names(before: index)
         let datasets = before.filter(\.isDataset).map(\.name)
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("\(index + 1). \(title(step))", systemImage: symbol(step)).fontWeight(.medium)
+        let expanded = Binding(get: { form.expandedSteps.contains(index) }, set: { open in
+            if open { form.expandedSteps.insert(index) } else { form.expandedSteps.remove(index) }
+        })
 
-                Spacer()
-
-                Button {
-                    form.moveStep(from: index, to: index - 1)
-                } label: {
-                    Image(systemName: "arrow.up")
+        return DisclosureGroup(isExpanded: expanded) {
+            VStack(alignment: .leading, spacing: 10) {
+                switch step {
+                case .read(let action, let name):
+                    ReadStepForm(action: Binding(get: { action }, set: { set(.read($0, as: name == RecipeFormModel.baseName(action) ? form.freeNameKeeping(RecipeFormModel.baseName($0), at: index) : name)) }), name: Binding(get: { name }, set: { set(.read(action, as: $0)) }), sources: { form.names(ofKind: $0, before: index) })
+                case .shape(let action, let from, let name):
+                    ShapeStepForm(action: Binding(get: { action }, set: { set(.shape($0, from: from, as: name)) }), from: Binding(get: { from }, set: { set(.shape(action, from: $0, as: name)) }), name: Binding(get: { name }, set: { set(.shape(action, from: from, as: $0)) }), datasets: datasets, kind: form.kind(of: from, before: index))
+                case .ask(let text, let with, let name):
+                    AskStepForm(text: Binding(get: { liveAskText ?? text }, set: { set(.ask(text: $0, with: with, as: name)) }), with: Binding(get: { with }, set: { set(.ask(text: text, with: $0, as: name)) }), name: Binding(get: { name }, set: { set(.ask(text: text, with: with, as: $0)) }), datasets: datasets)
+                case .show(let name):
+                    ShowStepForm(name: Binding(get: { name }, set: { set(.show($0)) }), answers: before.filter { !$0.isDataset }.map(\.name))
                 }
-                .disabled(index == 0)
-                .accessibilityLabel("Move step \(index + 1) up")
 
-                Button {
-                    form.moveStep(from: index, to: index + 1)
-                } label: {
-                    Image(systemName: "arrow.down")
+                ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
+                    Label(problem.message, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.callout)
                 }
-                .disabled(index == form.steps.count - 1)
-                .accessibilityLabel("Move step \(index + 1) down")
 
-                Button(role: .destructive) {
-                    form.removeStep(at: index)
-                } label: {
-                    Image(systemName: "trash")
+                HStack {
+                    Spacer()
+
+                    Button {
+                        form.moveStep(from: index, to: index - 1)
+                    } label: {
+                        Image(systemName: "arrow.up")
+                    }
+                    .disabled(index == 0)
+                    .accessibilityLabel("Move step \(index + 1) up")
+
+                    Button {
+                        form.moveStep(from: index, to: index + 1)
+                    } label: {
+                        Image(systemName: "arrow.down")
+                    }
+                    .disabled(index == form.steps.count - 1)
+                    .accessibilityLabel("Move step \(index + 1) down")
+
+                    Button(role: .destructive) {
+                        form.removeStep(at: index)
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .accessibilityLabel("Remove step \(index + 1)")
                 }
-                .accessibilityLabel("Remove step \(index + 1)")
+                .buttonStyle(.borderless)
             }
-            .buttonStyle(.borderless)
-
-            switch step {
-            case .read(let action, let name):
-                ReadStepForm(action: Binding(get: { action }, set: { set(.read($0, as: name == RecipeFormModel.baseName(action) ? form.freeNameKeeping(RecipeFormModel.baseName($0), at: index) : name)) }), name: Binding(get: { name }, set: { set(.read(action, as: $0)) }), sources: { form.names(ofKind: $0, before: index) })
-            case .shape(let action, let from, let name):
-                ShapeStepForm(action: Binding(get: { action }, set: { set(.shape($0, from: from, as: name)) }), from: Binding(get: { from }, set: { set(.shape(action, from: $0, as: name)) }), name: Binding(get: { name }, set: { set(.shape(action, from: from, as: $0)) }), datasets: datasets, kind: form.kind(of: from, before: index))
-            case .ask(let text, let with, let name):
-                AskStepForm(text: Binding(get: { liveAskText ?? text }, set: { set(.ask(text: $0, with: with, as: name)) }), with: Binding(get: { with }, set: { set(.ask(text: text, with: $0, as: name)) }), name: Binding(get: { name }, set: { set(.ask(text: text, with: with, as: $0)) }), datasets: datasets)
-            case .show(let name):
-                ShowStepForm(name: Binding(get: { name }, set: { set(.show($0)) }), answers: before.filter { !$0.isDataset }.map(\.name))
-            }
-
-            ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in
-                Label(problem.message, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .font(.callout)
-            }
+            .padding(.top, 8)
+        } label: {
+            Label("\(index + 1). \(title(step))", systemImage: symbol(step))
+                .fontWeight(.medium)
+        }
+        .onChange(of: problems.isEmpty, initial: true) {
+            if !problems.isEmpty { form.expandedSteps.insert(index) }
         }
         .padding(12)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))

@@ -122,7 +122,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(parts.app.unreadCount, 1)
         XCTAssertEqual(parts.notifier.posts.count, 1)
         XCTAssertEqual(parts.notifier.posts[0].title, "Daily digest")
-        XCTAssertTrue(parts.notifier.posts[0].body.hasPrefix("TODAY'S CALENDAR\nNothing today."))
+        XCTAssertTrue(parts.notifier.posts[0].body.hasPrefix("Today's calendar\nNothing today."))
         XCTAssertEqual(parts.notifier.posts[0].resultID, parts.app.results[0].id)
         XCTAssertEqual(try ResultStore(paths: parts.paths).all().count, 1)
         XCTAssertNil(parts.app.activeRecipeID)

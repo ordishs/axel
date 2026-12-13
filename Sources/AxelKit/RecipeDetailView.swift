@@ -20,35 +20,14 @@ struct RecipeDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(file.recipe?.name ?? file.url.lastPathComponent).font(.title2).fontWeight(.semibold)
-
-                        if let recipe = file.recipe {
-                            Text(Presentation.triggerText(recipe.trigger)).foregroundStyle(.secondary)
-                        }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(file.recipe?.name ?? file.url.lastPathComponent)
+                        .font(.largeTitle.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let recipe = file.recipe {
+                        Label(Presentation.triggerText(recipe.trigger), systemImage: "clock")
+                            .foregroundStyle(.secondary)
                     }
-
-                    Spacer()
-
-                    if running {
-                        ProgressView().controlSize(.small)
-                    }
-
-                    Button {
-                        Task { await model.runNow(file.id) }
-                    } label: {
-                        Label(running ? "Running…" : "Run now", systemImage: "play.fill")
-                    }
-                    .disabled(model.activeRecipeID != nil || file.recipe == nil || !file.problems.isEmpty)
-
-                    Button("Edit", action: onEdit)
-                        .disabled(running || file.recipe == nil)
-
-                    Button("Delete", role: .destructive) {
-                        confirmDelete = true
-                    }
-                    .disabled(running)
                 }
 
                 if !file.problems.isEmpty {
@@ -82,7 +61,7 @@ struct RecipeDetailView: View {
                     if results.count > 1 {
                         Divider()
 
-                        Text("Earlier").font(.headline)
+                        Text("Earlier runs").font(.title3.weight(.semibold))
 
                         ForEach(results.dropFirst()) { result in
                             ResultRow(model: model, result: result, showName: false)
@@ -92,7 +71,32 @@ struct RecipeDetailView: View {
                     Text(file.recipe?.trigger == .manual ? "No result yet. Use “Run now”." : "No result yet. Use “Run now”, or wait for the schedule.").foregroundStyle(.secondary)
                 }
             }
-            .padding(20)
+            .frame(maxWidth: 680, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    Task { await model.runNow(file.id) }
+                } label: {
+                    Label(running ? "Running…" : "Run now", systemImage: "play.fill")
+                }
+                .labelStyle(.titleAndIcon)
+                .buttonStyle(.borderedProminent)
+                .disabled(model.activeRecipeID != nil || file.recipe == nil || !file.problems.isEmpty)
+
+                Menu {
+                    Button("Edit recipe…", action: onEdit)
+                        .disabled(running || file.recipe == nil)
+                    Divider()
+                    Button("Delete recipe…", role: .destructive) { confirmDelete = true }
+                        .disabled(running)
+                } label: {
+                    Label("More recipe actions", systemImage: "ellipsis.circle")
+                }
+                .help("More recipe actions")
+            }
         }
         .confirmationDialog("Delete “\(file.recipe?.name ?? file.id)”?", isPresented: $confirmDelete) {
             Button("Delete Recipe", role: .destructive) {

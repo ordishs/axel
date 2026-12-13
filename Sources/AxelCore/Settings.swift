@@ -18,8 +18,13 @@ public enum ModelChoice: Codable, Equatable, Sendable {
     case external(ExternalConfig)
 }
 
+public enum AppAppearance: String, Codable, CaseIterable, Sendable {
+    case system, light, dark
+}
+
 public struct Settings: Codable, Equatable, Sendable {
     public var enabledSources: Set<Source>
+    public var appearance: AppAppearance = .system
     public var contactNames: Bool
     public var model: ModelChoice
     public var modelFolders: [String]
@@ -54,13 +59,14 @@ public struct Settings: Codable, Equatable, Sendable {
     )
 
     enum CodingKeys: String, CodingKey {
-        case enabledSources, contactNames, model, modelFolders, retentionDays, idleUnloadSeconds, onboardingDone, mcpEnabled, mcpPort
+        case appearance, enabledSources, contactNames, model, modelFolders, retentionDays, idleUnloadSeconds, onboardingDone, mcpEnabled, mcpPort
     }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let initial = Settings.initial
 
+        appearance = try values.decodeIfPresent(AppAppearance.self, forKey: .appearance) ?? .system
         enabledSources = try values.decodeIfPresent(Set<Source>.self, forKey: .enabledSources) ?? initial.enabledSources
         contactNames = try values.decodeIfPresent(Bool.self, forKey: .contactNames) ?? initial.contactNames
         model = try values.decodeIfPresent(ModelChoice.self, forKey: .model) ?? initial.model

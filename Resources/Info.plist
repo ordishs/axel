@@ -17,18 +17,18 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.2.9</string>
 	<key>CFBundleVersion</key>
-	<string>13</string>
+	<string>14</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<false/>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Axel reads your calendar events for your recipes. It never changes them. Nothing leaves this Mac.</string>
+	<string>Axel reads your calendar events for your recipes. It never changes them.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Axel uses your contacts to show names in place of phone numbers. It never changes them. Nothing leaves this Mac.</string>
+	<string>Axel uses your contacts to show names in place of phone numbers. It never changes them.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Axel reads your reminders for your recipes. It never changes them. Nothing leaves this Mac.</string>
+	<string>Axel reads your reminders for your recipes. It never changes them.</string>
 </dict>
 </plist>
