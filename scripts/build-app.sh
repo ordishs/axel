@@ -26,11 +26,11 @@ IDENTITY="${AXEL_SIGN_IDENTITY:-}"
 
 SIGN_OPTIONS=()
 
-if [ "$MODE" = "--release" ]; then
-    if [ -z "$IDENTITY" ]; then
-        IDENTITY="$(security find-identity -v -p codesigning | grep "Developer ID Application" | grep -v REVOKED | head -1 | awk '{print $2}' || true)"
-    fi
+if [ -z "$IDENTITY" ]; then
+    IDENTITY="$(security find-identity -v -p codesigning | grep "Developer ID Application" | grep -v REVOKED | head -1 | awk '{print $2}' || true)"
+fi
 
+if [ "$MODE" = "--release" ]; then
     if [ -z "$IDENTITY" ]; then
         echo "A release build needs a Developer ID Application identity." >&2
         exit 1
@@ -60,21 +60,37 @@ echo "Built $APP signed as: $IDENTITY"
 
 if [ "$MODE" = "--release" ]; then
     VERSION="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
-    ZIP="build/Axel-$VERSION.zip"
-
-    rm -f "$ZIP"
-    ditto -c -k --keepParent "$APP" "$ZIP"
+    DMG="build/Axel-$VERSION.dmg"
 
     if [ -n "${AXEL_NOTARY_PROFILE:-}" ]; then
+        ZIP="$(mktemp -d)/Axel.zip"
+
+        ditto -c -k --keepParent "$APP" "$ZIP"
         xcrun notarytool submit "$ZIP" --keychain-profile "$AXEL_NOTARY_PROFILE" --wait
         xcrun stapler staple "$APP"
-        rm -f "$ZIP"
-        ditto -c -k --keepParent "$APP" "$ZIP"
-        spctl --assess --type execute --verbose=2 "$APP"
+        rm -rf "$(dirname "$ZIP")"
+    fi
 
-        echo "Notarized $ZIP"
+    STAGE="$(mktemp -d)"
+
+    cp -R "$APP" "$STAGE/Axel.app"
+    ln -s /Applications "$STAGE/Applications"
+
+    rm -f "$DMG"
+    hdiutil create -volname "Axel" -srcfolder "$STAGE" -format UDZO -quiet "$DMG"
+    rm -rf "$STAGE"
+
+    codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+    codesign --verify --strict --verbose=2 "$DMG"
+
+    if [ -n "${AXEL_NOTARY_PROFILE:-}" ]; then
+        xcrun notarytool submit "$DMG" --keychain-profile "$AXEL_NOTARY_PROFILE" --wait
+        xcrun stapler staple "$DMG"
+        spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+
+        echo "Notarized $DMG"
     else
-        echo "Built $ZIP. It is not notarized: set AXEL_NOTARY_PROFILE to a notarytool keychain profile."
+        echo "Built $DMG. It is not notarized: set AXEL_NOTARY_PROFILE to a notarytool keychain profile."
     fi
 fi
 

@@ -11,7 +11,7 @@ The model runs on the Mac, so the data stays on the Mac.
 
 Axel works and has releases.
 
-- Download: the [Releases](../../releases) page has a signed and notarized zip.
+- Download: the [Releases](../../releases) page has a signed and notarized disk image.
 - Design: [docs/design.md](docs/design.md)
 
 Axel only reads and shows. It does not send mail, write notes or offer free chat.
@@ -124,8 +124,8 @@ your data leaves the Mac. The privacy line shows a warning while the access is o
 
 ## Install
 
-1. Download `Axel-<version>.zip` from the Releases page and open it.
-2. Move `Axel.app` to the Applications folder.
+1. Download `Axel-<version>.dmg` from the Releases page and open it.
+2. Drag `Axel.app` onto the Applications folder.
 3. Open Axel and follow the first-run steps.
 
 Axel needs Full Disk Access, so it cannot use the App Sandbox or the Mac App Store.
@@ -137,9 +137,9 @@ You need Xcode 16 or later.
 ```sh
 swift build
 AXEL_TEST_MODEL_DIR=<folder of an MLX model> swift test
-./scripts/build-app.sh              # build/Axel.app with a development signature
+./scripts/build-app.sh              # build/Axel.app, signed
 ./scripts/build-app.sh --install    # the same, and a copy in /Applications
-./scripts/build-app.sh --release    # a Developer ID signature and a zip
+./scripts/build-app.sh --release    # a Developer ID signature and a DMG
 ```
 
 Seven tests load a real model, so `swift test` fails without `AXEL_TEST_MODEL_DIR`.
