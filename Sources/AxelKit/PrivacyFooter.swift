@@ -2,22 +2,22 @@ import AxelCore
 import SwiftUI
 
 public struct PrivacyFooter: View {
-    let notice: (text: String, warning: Bool)
+    let text: String
 
-    public init(notice: (text: String, warning: Bool)) {
-        self.notice = notice
+    public init(text: String) {
+        self.text = text
     }
 
     public var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: notice.warning ? "exclamationmark.triangle.fill" : "lock.fill")
+            Image(systemName: "lock.fill")
 
-            Text(notice.text)
+            Text(text)
 
             Spacer()
         }
         .font(.callout)
-        .foregroundStyle(notice.warning ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+        .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.bar)

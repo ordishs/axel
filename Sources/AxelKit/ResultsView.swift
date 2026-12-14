@@ -165,6 +165,41 @@ struct ResultRow: View {
     }
 }
 
+struct ResultDetailView: View {
+    let model: AppModel
+    let result: StoredResult
+
+    @Environment(\.controlActiveState) private var activeState
+
+    private func seen() {
+        if result.unread {
+            model.markSeen(result.id, windowActive: activeState != .inactive)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                ResultHeading(result: result, showName: true)
+
+                Divider()
+
+                ResultBody(result: result)
+            }
+            .frame(maxWidth: 680, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .navigationTitle(result.outcome.recipeName)
+        .onAppear {
+            seen()
+        }
+        .onChange(of: activeState != .inactive) {
+            seen()
+        }
+    }
+}
+
 struct ResultsView: View {
     let model: AppModel
 

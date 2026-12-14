@@ -4,8 +4,79 @@ import SwiftUI
 
 public enum SidebarSelection: Hashable {
     case recipe(String)
+    case result(String)
     case results
     case settings
+}
+
+public enum Sidebar {
+    public static let latestLimit = 5
+
+    public static func latest(_ results: [StoredResult]) -> [StoredResult] {
+        Array(results.prefix(latestLimit))
+    }
+
+    public static func selection(forOpened id: String, in results: [StoredResult]) -> SidebarSelection {
+        latest(results).contains { $0.id == id } ? .result(id) : .results
+    }
+}
+
+struct SidebarHeader: View {
+    let title: String
+    @Binding var open: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.15)) { open.toggle() }
+        } label: {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
+        .help(open ? "Hide \(title)" : "Show \(title)")
+    }
+}
+
+struct SidebarResultRow: View {
+    let result: StoredResult
+
+    var body: some View {
+        let symbol = ResultHeading(result: result, showName: true).symbol
+
+        HStack(spacing: 6) {
+            Label {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(result.outcome.recipeName).lineLimit(1)
+
+                    Text(Presentation.runTime(result.outcome.started, now: Date(), calendar: .current))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            } icon: {
+                Image(systemName: symbol.name).foregroundStyle(symbol.color)
+            }
+
+            Spacer()
+
+            if result.unread {
+                Circle().fill(Color.accentColor).frame(width: 7, height: 7).accessibilityLabel("Unread")
+            }
+        }
+    }
 }
 
 public struct MainWindow: View {
@@ -15,6 +86,9 @@ public struct MainWindow: View {
     @State private var selection: SidebarSelection?
     @State private var editing: EditTarget?
     @State private var onboarding: OnboardingModel
+    @State private var deleting: RecipeFile?
+    @AppStorage("sidebar.recipesOpen") private var recipesOpen = true
+    @AppStorage("sidebar.resultsOpen") private var resultsOpen = true
 
     struct EditTarget: Identifiable {
         let id = UUID()
@@ -30,6 +104,18 @@ public struct MainWindow: View {
         self.model = model
         self.settings = settings
         _onboarding = State(initialValue: OnboardingModel(app: model, settings: settings, memoryGB: settings.memoryGB))
+    }
+
+    private func delete(_ file: RecipeFile) {
+        do {
+            try model.deleteRecipe(file.id)
+
+            if selection == .recipe(file.id) {
+                selection = model.recipes.first.map { .recipe($0.id) }
+            }
+        } catch {
+            model.lastError = error.localizedDescription
+        }
     }
 
     private func hasUnread(_ file: RecipeFile) -> Bool {
@@ -50,44 +136,87 @@ public struct MainWindow: View {
         }
     }
 
-    @ViewBuilder private var window: some View {
+    private var settingsRow: some View {
+        let selected = selection == .settings
+
+        return Button {
+            selection = .settings
+        } label: {
+            Label("Settings", systemImage: "gearshape")
+                .foregroundStyle(selected ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    @ViewBuilder private var split: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                Section("Recipes") {
-                    ForEach(model.recipes) { file in
-                        HStack(spacing: 6) {
-                            Label(file.recipe?.name ?? file.url.lastPathComponent, systemImage: "list.bullet.rectangle")
+                Section {
+                    SidebarHeader(title: "Recipes", open: $recipesOpen)
 
-                            Spacer()
+                    if recipesOpen {
+                        ForEach(model.recipes) { file in
+                            HStack(spacing: 6) {
+                                Label(file.recipe?.name ?? file.url.lastPathComponent, systemImage: "list.bullet.rectangle")
 
-                            if !file.problems.isEmpty {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Has problems")
-                            } else if model.activeRecipeID == file.id {
-                                ProgressView().controlSize(.mini)
-                            } else if hasUnread(file) {
-                                Circle().fill(Color.accentColor).frame(width: 7, height: 7).accessibilityLabel("Unread result")
+                                Spacer()
+
+                                if !file.problems.isEmpty {
+                                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Has problems")
+                                } else if model.activeRecipeID == file.id {
+                                    ProgressView().controlSize(.mini)
+                                } else if hasUnread(file) {
+                                    Circle().fill(Color.accentColor).frame(width: 7, height: 7).accessibilityLabel("Unread result")
+                                }
+                            }
+                            .tag(SidebarSelection.recipe(file.id))
+                            .contextMenu {
+                                Button("Edit recipe…") { edit(file) }
+                                    .disabled(model.activeRecipeID == file.id || file.recipe == nil)
+
+                                Divider()
+
+                                Button("Delete recipe…", role: .destructive) { deleting = file }
+                                    .disabled(model.activeRecipeID == file.id)
                             }
                         }
-                        .tag(SidebarSelection.recipe(file.id))
-                    }
 
-                    Button {
-                        edit(nil)
-                    } label: {
-                        Label("New recipe", systemImage: "plus")
+                        Button {
+                            edit(nil)
+                        } label: {
+                            Label("New recipe", systemImage: "plus")
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
                 }
 
                 Section {
-                    Label("Results", systemImage: "tray.full")
-                        .badge(model.unreadCount)
-                        .tag(SidebarSelection.results)
+                    SidebarHeader(title: "Results", open: $resultsOpen)
 
-                    Label("Settings", systemImage: "gearshape")
-                        .tag(SidebarSelection.settings)
+                    if resultsOpen {
+                        ForEach(Sidebar.latest(model.results)) { result in
+                            SidebarResultRow(result: result)
+                                .tag(SidebarSelection.result(result.id))
+                        }
+
+                        Label("All results", systemImage: "tray.full")
+                            .badge(model.unreadCount)
+                            .tag(SidebarSelection.results)
+                    }
                 }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                settingsRow
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 220)
         } detail: {
@@ -98,6 +227,12 @@ public struct MainWindow: View {
                 } else {
                     ContentUnavailableView("Recipe not found", systemImage: "questionmark.folder")
                 }
+            case .result(let id):
+                if let result = model.results.first(where: { $0.id == id }) {
+                    ResultDetailView(model: model, result: result).id(id)
+                } else {
+                    ContentUnavailableView("Result not found", systemImage: "tray")
+                }
             case .results:
                 ResultsView(model: model)
             case .settings:
@@ -106,8 +241,15 @@ public struct MainWindow: View {
                 ContentUnavailableView("Choose a recipe", systemImage: "list.bullet.rectangle")
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            PrivacyFooter(notice: model.privacyNotice)
+    }
+
+    @ViewBuilder private var window: some View {
+        VStack(spacing: 0) {
+            split
+
+            if let text = model.footerText {
+                PrivacyFooter(text: text)
+            }
         }
         .frame(minWidth: 760, minHeight: 480)
         .onAppear {
@@ -123,8 +265,8 @@ public struct MainWindow: View {
             }
         }
         .onChange(of: model.openRequests, initial: true) {
-            if model.focusedResultID != nil {
-                selection = .results
+            if let id = model.focusedResultID {
+                selection = Sidebar.selection(forOpened: id, in: model.results)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -137,6 +279,11 @@ public struct MainWindow: View {
             }, onCancel: {
                 editing = nil
             })
+        }
+        .confirmationDialog("Delete “\(deleting?.recipe?.name ?? deleting?.id ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { file in
+            Button("Delete Recipe", role: .destructive) { delete(file) }
+        } message: { _ in
+            Text("Axel removes the recipe file. The results stay.")
         }
         .alert("Axel", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } })) {
             Button("OK") { model.lastError = nil }

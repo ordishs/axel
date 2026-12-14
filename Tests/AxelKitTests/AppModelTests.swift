@@ -290,6 +290,43 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(Presentation.runLogLine(2, StepLog(kind: "ask", name: "answer", seconds: 2, problem: "The model did not answer.")), "3. ask answer, 2.0 s. The model did not answer.")
     }
 
+    private func stored(_ count: Int) -> [StoredResult] {
+        (0..<count).map { index in
+            StoredResult(id: "r\(index)", outcome: RunOutcome(recipeName: "Recipe \(index)", started: Date(timeIntervalSince1970: Double(1_797_000_000 - index * 60)), seconds: 1, state: .completed, text: "t", modelName: "m"), unread: index == 0)
+        }
+    }
+
+    func testTheSidebarShowsTheFiveLatestResultsInStoreOrder() {
+        XCTAssertEqual(Sidebar.latest(stored(8)).map(\.id), ["r0", "r1", "r2", "r3", "r4"])
+        XCTAssertEqual(Sidebar.latest(stored(3)).map(\.id), ["r0", "r1", "r2"])
+        XCTAssertEqual(Sidebar.latest([]), [])
+    }
+
+    func testAnOpenedResultSelectsItsSidebarRowOrTheFullList() {
+        let results = stored(8)
+
+        XCTAssertEqual(Sidebar.selection(forOpened: "r4", in: results), .result("r4"))
+        XCTAssertEqual(Sidebar.selection(forOpened: "r5", in: results), .results)
+        XCTAssertEqual(Sidebar.selection(forOpened: "gone", in: results), .results)
+        XCTAssertEqual(Sidebar.selection(forOpened: "r0", in: []), .results)
+    }
+
+    func testTheLatestResultsOfTheAppAreNewestFirst() async {
+        let parts = make(ScriptedModel(replies: (1...7).map { .success("reply \($0)") }))
+
+        await parts.app.start()
+
+        for _ in 1...7 {
+            await parts.app.runNow("daily-digest")
+        }
+
+        let latest = Sidebar.latest(parts.app.results)
+
+        XCTAssertEqual(parts.app.results.count, 7)
+        XCTAssertEqual(latest.map(\.id), Array(parts.app.results.map(\.id).prefix(5)))
+        XCTAssertEqual(latest.map(\.outcome.started), latest.map(\.outcome.started).sorted(by: >))
+    }
+
     func testMarkReadLowersUnread() async {
         let parts = make(ScriptedModel(replies: [.success("one"), .success("two")]))
 

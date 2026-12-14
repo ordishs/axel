@@ -85,6 +85,28 @@ final class McpAppTests: XCTestCase {
         XCTAssertEqual(app.mcpStatus, .off)
         XCTAssertFalse(app.settings.mcpEnabled)
         XCTAssertFalse(app.privacyNotice.warning)
+        XCTAssertEqual(app.footerText, "Nothing leaves this Mac")
+    }
+
+    func testTheWindowFooterHidesEachWarning() async throws {
+        let app = app()
+
+        await app.start()
+        try await app.setMcp(enabled: true, port: 0)
+
+        XCTAssertNil(app.footerText)
+        XCTAssertEqual(app.privacyNotice.text, "Other apps on this Mac can read your data through Axel")
+
+        try await app.setMcp(enabled: false, port: 0)
+
+        XCTAssertEqual(app.footerText, "Nothing leaves this Mac")
+
+        try app.update { $0.model = .external(ExternalConfig(address: "https://llm.example.com/v1", model: "m")) }
+
+        XCTAssertNil(app.footerText)
+        XCTAssertEqual(app.privacyNotice.text, "Your data goes to llm.example.com")
+
+        await app.stopMcp()
     }
 
     func testTurningTheServiceOnStartsALocalServerThatATokenCanUse() async throws {

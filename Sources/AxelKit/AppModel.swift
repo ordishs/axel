@@ -52,6 +52,10 @@ import Observation
         privacy.notice(mcpOn: settings.mcpEnabled)
     }
 
+    public var footerText: String? {
+        privacyNotice.warning ? nil : privacyNotice.text
+    }
+
     public func setMcp(enabled: Bool, port: Int) async throws {
         try update {
             $0.mcpEnabled = enabled
