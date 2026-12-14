@@ -16,6 +16,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Axel" "$APP/Contents/MacOS/Axel"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp ACKNOWLEDGEMENTS.md "$APP/Contents/Resources/ACKNOWLEDGEMENTS.md"
 
 for bundle in "$BIN_DIR"/*.bundle; do
     [ -e "$bundle" ] || continue

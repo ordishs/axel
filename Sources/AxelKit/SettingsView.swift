@@ -647,6 +647,7 @@ public struct SettingsView: View {
                 }
 
                 McpSection(settings: settings)
+                AboutSection()
             }
             .padding(.horizontal, 22)
             .padding(.vertical, 20)
