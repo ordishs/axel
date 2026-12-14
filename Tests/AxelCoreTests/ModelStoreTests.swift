@@ -39,7 +39,7 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertNil(ModelCatalog.profile(forFolderName: "Something-else"))
         XCTAssertEqual(ModelProfile.untested, ModelProfile(thinking: false, temperature: 0.6, maxOutputTokens: 4000, contextTokens: 16000))
         XCTAssertEqual(ModelCatalog.entries.map(\.folderName), ["Qwen3.5-9B-MLX-4bit", "Qwen3.6-35B-A3B-4bit"])
-        XCTAssertEqual(ModelCatalog.entries.map(\.sizeGB), [5.6, 19])
+        XCTAssertEqual(ModelCatalog.entries.map(\.sizeGB), [6.0, 20.4])
     }
 }
 

@@ -17,8 +17,23 @@ enum ModelFixture {
         Int64(files.values.reduce(0) { $0 + $1.count })
     }
 
-    static func server(failFile: String? = nil) throws -> LocalHTTPServer {
-        try LocalHTTPServer { request in
+    final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+
+        func next() -> Int {
+            lock.withLock {
+                count += 1
+
+                return count
+            }
+        }
+    }
+
+    static func server(failFile: String? = nil, slowFirstRequestFor slowFile: String? = nil) throws -> LocalHTTPServer {
+        let slowCalls = Calls()
+
+        return try LocalHTTPServer { request in
             if request.path == "/api/models/\(repo)/tree/main?recursive=true" {
                 return .json("[" + files.keys.sorted().map { "{\"type\":\"file\",\"path\":\"\($0)\",\"size\":\(files[$0]!.count)}" }.joined(separator: ",") + "]")
             }
@@ -31,6 +46,10 @@ enum ModelFixture {
 
             if String(request.path.dropFirst(prefix.count)) == failFile {
                 return LocalHTTPServer.Response(status: 200, body: data, truncateAfterBytes: 1000)
+            }
+
+            if String(request.path.dropFirst(prefix.count)) == slowFile, slowCalls.next() == 1 {
+                return LocalHTTPServer.Response(status: 200, body: data, delay: 20)
             }
 
             return LocalHTTPServer.Response(status: 200, body: data)
@@ -303,6 +322,131 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: parts.paths.models.appendingPathComponent("Qwen3.5-9B-MLX-4bit/model.safetensors")), ModelFixture.files["model.safetensors"])
     }
 
+    func testStopEndsADownloadWithoutAnErrorAndALaterDownloadCompletes() async throws {
+        let server = try ModelFixture.server(slowFirstRequestFor: "model.safetensors")
+
+        defer { server.stop() }
+
+        let parts = try await make(server: server)
+        let started = Date()
+        let run = Task { await parts.settings.downloadRecommended() }
+        let done = parts.paths.models.appendingPathComponent("Qwen3.5-9B-MLX-4bit/config.json")
+
+        while !FileManager.default.fileExists(atPath: done.path), Date().timeIntervalSince(started) < 10 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+
+        XCTAssertTrue(parts.settings.downloading)
+        XCTAssertEqual(parts.settings.downloadStatusText?.hasPrefix("Downloading Qwen3.5-9B-MLX-4bit"), true, parts.settings.downloadStatusText ?? "nil")
+        XCTAssertTrue(PrivacyFooter.shows(text: nil, settings: parts.settings))
+        XCTAssertGreaterThanOrEqual(parts.settings.downloadFraction, 0)
+        XCTAssertLessThan(parts.settings.downloadFraction, 1)
+
+        parts.settings.stopDownload()
+        await run.value
+
+        XCTAssertNil(parts.settings.downloadStatusText)
+        XCTAssertEqual(parts.settings.downloadFraction, 0)
+        XCTAssertFalse(PrivacyFooter.shows(text: nil, settings: parts.settings))
+        XCTAssertTrue(PrivacyFooter.shows(text: "Nothing leaves this Mac", settings: parts.settings))
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+        XCTAssertFalse(parts.settings.downloading)
+        XCTAssertNil(parts.settings.downloadError)
+        XCTAssertNil(parts.settings.download)
+        XCTAssertFalse(parts.settings.recommendedIsInstalled)
+        XCTAssertEqual(try Data(contentsOf: done), ModelFixture.files["config.json"])
+
+        await parts.settings.downloadRecommended()
+
+        XCTAssertNil(parts.settings.downloadError)
+        XCTAssertTrue(parts.settings.recommendedIsInstalled)
+        XCTAssertEqual(try Data(contentsOf: parts.paths.models.appendingPathComponent("Qwen3.5-9B-MLX-4bit/model.safetensors")), ModelFixture.files["model.safetensors"])
+    }
+
+    func testTheDownloadChoicesFollowTheMemoryOfTheMac() async throws {
+        let small = try await make(memoryGB: 8)
+        let middle = try await make(memoryGB: 16)
+        let large = try await make(memoryGB: 48)
+
+        XCTAssertEqual(small.settings.downloadChoices.map(\.repo), [])
+        XCTAssertNil(small.settings.downloadEntry)
+        XCTAssertEqual(middle.settings.downloadChoices.map(\.repo), ["mlx-community/Qwen3.5-9B-MLX-4bit"])
+        XCTAssertEqual(large.settings.downloadChoices.map(\.repo), ["mlx-community/Qwen3.6-35B-A3B-4bit", "mlx-community/Qwen3.5-9B-MLX-4bit"])
+        XCTAssertEqual(large.settings.downloadEntry?.repo, "mlx-community/Qwen3.6-35B-A3B-4bit")
+        XCTAssertEqual(large.settings.choiceText(large.settings.downloadChoices[0]), "Qwen3.6-35B-A3B-4bit, 20.4 GB. Recommended for this Mac.")
+        XCTAssertEqual(large.settings.choiceText(large.settings.downloadChoices[1]), "Qwen3.5-9B-MLX-4bit, 6.0 GB. A smaller download.")
+    }
+
+    func testASelectedSmallerModelIsTheOneThatDownloadsAndIsUsed() async throws {
+        let server = try ModelFixture.server()
+
+        defer { server.stop() }
+
+        let parts = try await make(server: server, memoryGB: 48)
+
+        parts.settings.selectDownload(repo: "mlx-community/not-in-the-catalog")
+
+        XCTAssertEqual(parts.settings.downloadEntry?.repo, "mlx-community/Qwen3.6-35B-A3B-4bit")
+
+        parts.settings.selectDownload(repo: ModelFixture.repo)
+
+        XCTAssertEqual(parts.settings.downloadEntry?.repo, ModelFixture.repo)
+        XCTAssertFalse(parts.settings.downloadEntryIsInstalled)
+
+        await parts.settings.downloadRecommended()
+
+        XCTAssertNil(parts.settings.downloadError)
+        XCTAssertTrue(parts.settings.downloadEntryIsInstalled)
+        XCTAssertFalse(parts.settings.recommendedIsInstalled)
+        XCTAssertEqual(parts.settings.models.map(\.name), ["Qwen3.5-9B-MLX-4bit"])
+        XCTAssertEqual(parts.settings.chosenModelID, parts.settings.models.first?.id)
+        XCTAssertTrue(server.requests.allSatisfy { !$0.path.contains("Qwen3.6") })
+    }
+
+    func testTheSelectionCannotChangeDuringADownload() async throws {
+        let server = try ModelFixture.server(slowFirstRequestFor: "model.safetensors")
+
+        defer { server.stop() }
+
+        let parts = try await make(server: server, memoryGB: 48)
+
+        parts.settings.selectDownload(repo: ModelFixture.repo)
+
+        let started = Date()
+        let run = Task { await parts.settings.downloadRecommended() }
+
+        while !parts.settings.downloading, Date().timeIntervalSince(started) < 10 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        parts.settings.selectDownload(repo: "mlx-community/Qwen3.6-35B-A3B-4bit")
+
+        XCTAssertEqual(parts.settings.downloadEntry?.repo, ModelFixture.repo)
+
+        parts.settings.stopDownload()
+        await run.value
+    }
+
+    func testTheByteTextKeepsItsDecimalsSoTheWidthDoesNotChange() {
+        let whole = SettingsModel.byteText(121_000_000)
+        let fraction = SettingsModel.byteText(121_100_000)
+
+        XCTAssertEqual(whole.count, fraction.count)
+        XCTAssertNotEqual(whole, fraction)
+        XCTAssertTrue(whole.hasPrefix("121") && whole.contains("0 MB"), whole)
+        XCTAssertEqual(SettingsModel.byteText(5_000_000_000).count, SettingsModel.byteText(5_980_000_000).count)
+    }
+
+    func testStopWithoutADownloadDoesNothing() async throws {
+        let parts = try await make()
+
+        parts.settings.stopDownload()
+
+        XCTAssertFalse(parts.settings.downloading)
+        XCTAssertNil(parts.settings.downloadError)
+    }
+
     func testDownloadFailureSetsMessageAndKeepsPartialFiles() async throws {
         let server = try ModelFixture.server(failFile: "model.safetensors")
 
@@ -313,6 +457,8 @@ final class SettingsModelTests: XCTestCase {
         await parts.settings.downloadRecommended()
 
         XCTAssertEqual(parts.settings.downloadError?.hasPrefix("The download stopped:"), true, parts.settings.downloadError ?? "nil")
+        XCTAssertNil(parts.settings.downloadStatusText)
+        XCTAssertTrue(PrivacyFooter.shows(text: nil, settings: parts.settings))
         XCTAssertFalse(parts.settings.downloading)
         XCTAssertEqual(parts.settings.models, [])
 

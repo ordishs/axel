@@ -247,8 +247,8 @@ public struct MainWindow: View {
         VStack(spacing: 0) {
             split
 
-            if let text = model.footerText {
-                PrivacyFooter(text: text)
+            if PrivacyFooter.shows(text: model.footerText, settings: settings) {
+                PrivacyFooter(text: model.footerText, settings: settings, onOpenSettings: { selection = .settings })
             }
         }
         .frame(minWidth: 760, minHeight: 480)

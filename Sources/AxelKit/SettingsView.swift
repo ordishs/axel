@@ -243,7 +243,7 @@ struct ModelSection: View {
             }
 
             if settings.models.isEmpty {
-                SettingRow(title: "No model is on this Mac yet", detail: "Download the recommended model, or add a folder that has MLX models.") {
+                SettingRow(title: "No model is on this Mac yet", detail: "Download a model, or add a folder that has MLX models.") {
                     EmptyView()
                 }
             }
@@ -264,18 +264,35 @@ struct ModelSection: View {
                 }
             }
 
-            if let entry = settings.recommended, settings.offersRecommendedDownload {
+            if let entry = settings.downloadEntry, settings.offersRecommendedDownload, !settings.downloadEntryIsInstalled {
                 if settings.downloading {
                     let progress = settings.download
 
-                    ProgressView(value: Double(progress?.doneBytes ?? 0), total: Double(max(progress?.totalBytes ?? 1, 1))) {
-                        Text("Downloading \(entry.folderName)")
-                    } currentValueLabel: {
-                        Text("\(ByteCountFormatter.string(fromByteCount: progress?.doneBytes ?? 0, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: progress?.totalBytes ?? 0, countStyle: .file))")
+                    HStack(alignment: .center, spacing: 12) {
+                        ProgressView(value: Double(progress?.doneBytes ?? 0), total: Double(max(progress?.totalBytes ?? 1, 1))) {
+                            Text("Downloading \(entry.folderName)")
+                        } currentValueLabel: {
+                            Text("\(SettingsModel.byteText(progress?.doneBytes ?? 0)) of \(SettingsModel.byteText(progress?.totalBytes ?? 0))").monospacedDigit()
+                        }
+
+                        Button("Stop download") {
+                            settings.stopDownload()
+                        }
+                        .help("Axel keeps the part that is on this Mac and continues from it later.")
                     }
                     .padding(.vertical, 10)
                 } else {
-                    SettingRow(title: "Recommended model", detail: "\(entry.folderName), \(String(format: "%.1f", entry.sizeGB)) GB. Your personal data is not part of the download.") {
+                    SettingRow(title: settings.downloadChoices.count > 1 ? "Model to download" : "Recommended model", detail: "\(settings.choiceText(entry)) Your personal data is not part of the download.") {
+                        if settings.downloadChoices.count > 1 {
+                            Picker("Model to download", selection: Binding(get: { entry.repo }, set: { settings.selectDownload(repo: $0) })) {
+                                ForEach(settings.downloadChoices, id: \.repo) { choice in
+                                    Text(choice.folderName).tag(choice.repo)
+                                }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+
                         Button("Download") {
                             Task { await settings.downloadRecommended() }
                         }

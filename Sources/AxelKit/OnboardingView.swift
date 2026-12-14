@@ -135,14 +135,24 @@ public struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Choose a model").font(.title2).fontWeight(.semibold)
 
-            if let entry = onboarding.recommended {
+            if let entry = settings.downloadEntry {
                 Text("Download the built-in model to write digests on this Mac. Your personal data is not part of the download.")
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(entry.folderName).fontWeight(.medium)
+                    if settings.downloadChoices.count > 1, !settings.downloading, !settings.downloadEntryIsInstalled {
+                        Picker("Model", selection: Binding(get: { entry.repo }, set: { settings.selectDownload(repo: $0) })) {
+                            ForEach(settings.downloadChoices, id: \.repo) { choice in
+                                Text(settings.choiceText(choice)).tag(choice.repo)
+                            }
+                        }
+                        .pickerStyle(.radioGroup)
+                        .labelsHidden()
+                    } else {
+                        Text(entry.folderName).fontWeight(.medium)
+                    }
 
-                    if settings.recommendedIsInstalled {
+                    if settings.downloadEntryIsInstalled {
                         Label("On this Mac", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else if settings.downloading {
                         let progress = settings.download
@@ -150,8 +160,13 @@ public struct OnboardingView: View {
                         ProgressView(value: Double(progress?.doneBytes ?? 0), total: Double(max(progress?.totalBytes ?? 1, 1))) {
                             Text("Downloading")
                         } currentValueLabel: {
-                            Text("\(ByteCountFormatter.string(fromByteCount: progress?.doneBytes ?? 0, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: progress?.totalBytes ?? 0, countStyle: .file))")
+                            Text("\(SettingsModel.byteText(progress?.doneBytes ?? 0)) of \(SettingsModel.byteText(progress?.totalBytes ?? 0))").monospacedDigit()
                         }
+
+                        Button("Stop download") {
+                            settings.stopDownload()
+                        }
+                        .help("Axel keeps the part that is on this Mac and continues from it later.")
                     } else {
                         Button("Download (\(String(format: "%.1f", entry.sizeGB)) GB)") {
                             Task { await settings.downloadRecommended() }

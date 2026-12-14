@@ -34,12 +34,16 @@ public struct CatalogEntry: Equatable, Sendable {
 
 public enum ModelCatalog {
     public static let entries = [
-        CatalogEntry(repo: "mlx-community/Qwen3.5-9B-MLX-4bit", sizeGB: 5.6, minMemoryGB: 16, profile: ModelProfile(thinking: false, temperature: 0.6, maxOutputTokens: 4000, contextTokens: 24000)),
-        CatalogEntry(repo: "mlx-community/Qwen3.6-35B-A3B-4bit", sizeGB: 19, minMemoryGB: 48, profile: ModelProfile(thinking: false, temperature: 0.6, maxOutputTokens: 4000, contextTokens: 64000)),
+        CatalogEntry(repo: "mlx-community/Qwen3.5-9B-MLX-4bit", sizeGB: 6.0, minMemoryGB: 16, profile: ModelProfile(thinking: false, temperature: 0.6, maxOutputTokens: 4000, contextTokens: 24000)),
+        CatalogEntry(repo: "mlx-community/Qwen3.6-35B-A3B-4bit", sizeGB: 20.4, minMemoryGB: 48, profile: ModelProfile(thinking: false, temperature: 0.6, maxOutputTokens: 4000, contextTokens: 64000)),
     ]
 
+    public static func choices(memoryGB: Int) -> [CatalogEntry] {
+        entries.filter { $0.minMemoryGB <= memoryGB }.sorted { $0.minMemoryGB > $1.minMemoryGB }
+    }
+
     public static func recommended(memoryGB: Int) -> CatalogEntry? {
-        entries.filter { $0.minMemoryGB <= memoryGB }.max { $0.minMemoryGB < $1.minMemoryGB }
+        choices(memoryGB: memoryGB).first
     }
 
     public static func preferred(_ models: [FoundModel], memoryGB: Int) -> FoundModel? {

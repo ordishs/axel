@@ -33,6 +33,9 @@ final class ProgressBox: @unchecked Sendable {
     public private(set) var download: DownloadProgress?
     public private(set) var downloading = false
     public private(set) var downloadError: String?
+    public private(set) var selectedRepo: String?
+    @ObservationIgnored private var downloadTask: Task<Void, Error>?
+    @ObservationIgnored private var downloadStopped = false
     public private(set) var testResult: String?
     public private(set) var testing = false
     public var pendingExternal: ExternalConfig
@@ -373,6 +376,33 @@ final class ProgressBox: @unchecked Sendable {
         ModelCatalog.recommended(memoryGB: memoryGB)
     }
 
+    public var downloadChoices: [CatalogEntry] {
+        ModelCatalog.choices(memoryGB: memoryGB)
+    }
+
+    public var downloadEntry: CatalogEntry? {
+        downloadChoices.first { $0.repo == selectedRepo } ?? recommended
+    }
+
+    public var downloadEntryIsInstalled: Bool {
+        guard let downloadEntry else { return false }
+
+        return models.contains { $0.name == downloadEntry.folderName }
+    }
+
+    public func selectDownload(repo: String) {
+        guard !downloading, downloadChoices.contains(where: { $0.repo == repo }) else { return }
+
+        selectedRepo = repo
+        downloadError = nil
+    }
+
+    public func choiceText(_ entry: CatalogEntry) -> String {
+        let size = String(format: "%.1f GB", entry.sizeGB)
+
+        return entry.repo == recommended?.repo ? "\(entry.folderName), \(size). Recommended for this Mac." : "\(entry.folderName), \(size). A smaller download."
+    }
+
     public var recommendedIsInstalled: Bool {
         guard let recommended else { return false }
 
@@ -389,10 +419,40 @@ final class ProgressBox: @unchecked Sendable {
         models.contains { $0.support == .tested || $0.support == .notTested }
     }
 
+    public var downloadFraction: Double {
+        guard let download, download.totalBytes > 0 else { return 0 }
+
+        return min(1, max(0, Double(download.doneBytes) / Double(download.totalBytes)))
+    }
+
+    public static func byteText(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+
+        formatter.countStyle = .file
+        formatter.zeroPadsFractionDigits = true
+
+        return formatter.string(fromByteCount: bytes)
+    }
+
+    public var downloadStatusText: String? {
+        guard downloading, let entry = downloadEntry else { return nil }
+
+        guard let download else { return "Downloading \(entry.folderName)" }
+
+        return "Downloading \(entry.folderName): \(Self.byteText(download.doneBytes)) of \(Self.byteText(download.totalBytes))"
+    }
+
+    public func stopDownload() {
+        guard downloading, let downloadTask else { return }
+
+        downloadStopped = true
+        downloadTask.cancel()
+    }
+
     public func downloadRecommended() async {
         guard !downloading else { return }
 
-        guard let entry = recommended else {
+        guard let entry = downloadEntry else {
             downloadError = "This Mac has less than 16 GB of memory. Axel needs 16 GB to run a model on this Mac."
 
             return
@@ -402,10 +462,13 @@ final class ProgressBox: @unchecked Sendable {
         downloadError = nil
         download = nil
 
-        let box = ProgressBox()
+        downloadStopped = false
 
-        do {
-            try await downloader.download(repo: entry.repo, to: app.paths.models.appendingPathComponent(entry.folderName), progress: { [weak self] progress in
+        let box = ProgressBox()
+        let downloader = downloader
+        let folder = app.paths.models.appendingPathComponent(entry.folderName)
+        let work = Task {
+            try await downloader.download(repo: entry.repo, to: folder, progress: { [weak self] progress in
                 box.set(progress)
 
                 Task { @MainActor in
@@ -414,12 +477,23 @@ final class ProgressBox: @unchecked Sendable {
                     self.download = progress
                 }
             })
+        }
+
+        downloadTask = work
+
+        do {
+            try await work.value
 
             download = box.value
         } catch {
-            downloadError = (error as? DownloadError)?.userMessage ?? error.localizedDescription
+            if downloadStopped {
+                download = nil
+            } else {
+                downloadError = (error as? DownloadError)?.userMessage ?? error.localizedDescription
+            }
         }
 
+        downloadTask = nil
         downloading = false
         await refresh()
     }
