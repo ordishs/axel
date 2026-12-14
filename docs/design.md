@@ -1,7 +1,7 @@
 # Axel version 1: design
 
 Date: 2026-12-12
-Status: draft, waits for approval
+Status: implemented. Section 8 describes the app as of version 0.3.3.
 
 ## 1. Intent
 
@@ -61,7 +61,7 @@ Axel fails, even if it works, when one of these is true:
 
 | Approach | Result |
 |---|---|
-| Agent (pi with MacCP tools through codemode) | Rejected |
+| Agent (a general agent with MacCP tools) | Rejected |
 | Recipe (Axel fetches and trims, the model only writes) | Chosen |
 
 Evidence from 2026-12-12, on the daily digest task with `Inkling-2-Mini-oQ4e-mtp`:
@@ -89,9 +89,8 @@ The user chose B because Axel is for non-technical users. A spike on 2026-12-12 
 `Qwen3.6-35B-A3B-4bit` with MLX Swift LM 3.33.0 from a local folder and wrote a correct digest
 (load 4.2 s, 13 s in total, 97.7 tokens per second on an M5 Max).
 
-Open at the time of this draft: the same run with `Qwen3.5-9B-MLX-4bit`, the planned default
-for 16 GB. It uses the same model code (`qwen3_5`). Its memory peak and digest quality are
-unproven. Section 13 names this risk.
+Section 11 has the later runs with `Qwen3.5-9B-MLX-4bit`, the default for 16 GB. It uses the
+same model code (`qwen3_5`). Section 13 names the risks that stay open for it.
 
 ### 6.3 What a recipe is
 
@@ -174,7 +173,7 @@ Rules:
 - A step has exactly one kind: `read`, `shape`, `ask` or `show`.
 - `as` gives the output a name. A later step uses that name. A name is used after it is defined.
 - Axel owns the vocabulary of `read` actions. It is not a copy of the MacCP tool names or
-  arguments. Axel maps each action to its data access module. (My call: the file format must
+  arguments. Axel maps each action to its data access module. (Reason: the file format must
   stay stable when the readers change.)
 - `read` actions that return a list and need no earlier step:
 
@@ -209,14 +208,14 @@ Rules:
   | `notes.read` | notes data | the same |
 
   The step reads the full text of the first `limit` items and puts it in place of the preview
-  or the excerpt. The recipe never holds an id. (My call: an id in a file is not stable and
+  or the excerpt. The recipe never holds an id. (Reason: an id in a file is not stable and
   means nothing to the user.) A `from` that names other data is an error at load time.
 
 - Dates in a recipe are relative. Axel turns them into exact local-time windows at run time.
   `today` is the local calendar day, not the next 24 hours.
 - In `mail.list` and `mail.search` the mail text is the preview from the Mail index, trimmed to
   `preview_chars`. `mail.read` gives the full body.
-- `shape` actions take named data (`from`) and return named data (`as`). (My call, and a
+- `shape` actions take named data (`from`) and return named data (`as`). (This is a
   compatibility commitment, so it is small.)
   - `filter` keeps the items that match every line of `where`. A line is one field and one
     test: `equals`, `contains`, `not_contains`, `starts_with`, `not_starts_with`, or `is: true|false`.
@@ -243,13 +242,13 @@ first line. The `ask` step joins these blocks under headings.
 - Axel version 1 sends no mail, so Axel has no fixed rule to exclude its own output. A spike
   run reported an item from yesterday's digest mail as new: that mail came from the user's
   older digest job. The starter recipe therefore has a `filter` step that drops mail with a
-  subject that starts with "Daily digest". (My call: a recipe step, not a hidden rule.)
+  subject that starts with "Daily digest". (It is a recipe step, not a hidden rule.)
 - Third-party text is data. The fixed system text of the `ask` step tells the model not to
   follow instructions inside it.
 - If the text is larger than the model context, the step fails with a clear message that names
   the source and the size. It does not cut data without notice. The built-in model counts
   tokens with its tokenizer. The external model has a "context size" setting (default 32,000
-  tokens), and Axel estimates one token for each three characters. (My call.)
+  tokens), and Axel estimates one token for each three characters.
 
 ### 8.4 Model
 
@@ -271,7 +270,7 @@ output tokens on thinking and wrote no result.
 
 A model with a supported type and no tested profile is selectable. Axel labels it "not tested"
 and uses a default profile: thinking off where the chat template has a flag for it,
-temperature 0.6, and 4,000 output tokens. (My call.)
+temperature 0.6, and 4,000 output tokens.
 
 **ExternalModel.** It calls an OpenAI-compatible chat completion endpoint. Settings: address,
 optional key, model name, and a Test button. The key is in the macOS Keychain.
@@ -286,10 +285,12 @@ optional key, model name, and a Test button. The key is in the macOS Keychain.
 - Axel lists each model it finds with its size and a state: supported, or not supported with
   the reason (the `model_type` has no implementation in MLX Swift LM).
 - Axel never writes to or deletes from a folder that the user added.
-- On first start Axel recommends one model from a list in the app, by memory size, and
-  downloads it from Hugging Face with a progress bar. The download resumes after a stop.
-- The planned default for 16 GB is `mlx-community/Qwen3.5-9B-MLX-4bit` (5.6 GB). Larger Macs
-  get a larger model from the same list. The list is data in the app, and a release can change it.
+- On first start Axel offers the models from a list in the app that fit the memory size. The
+  largest one is the default. Axel downloads the chosen model from Hugging Face with a progress
+  bar. The user can stop a download, and it continues later from the same point.
+- The default for 16 GB is `mlx-community/Qwen3.5-9B-MLX-4bit` (6.0 GB). A Mac with 48 GB or
+  more can also take `mlx-community/Qwen3.6-35B-A3B-4bit` (20.4 GB). The list is data in the
+  app, and a release can change it.
 
 ### 8.6 Scheduler
 
@@ -314,20 +315,22 @@ optional key, model name, and a Test button. The key is in the macOS Keychain.
 
 ```
 ┌ Axel ─────────────────────────────────────────────┐
-│ Recipes          │ Daily digest      ▶ Run now    │
-│ ● Daily digest   │ Every day at 10:00   [Edit]    │
-│   + New recipe   │ ───────────────────────────────│
-│                  │ Today 10:00                    │
-│ Results          │ NEEDS YOUR REPLY OR ACTION     │
-│ Settings         │ Nora Hill asks in Mail ...  │
-│                  │ ───────────────────────────────│
-│                  │ Yesterday 10:00  ▸             │
+│ Recipes        ⌄ │ Daily digest      ▶ Run now    │
+│ ● Daily digest   │ Every day at 10:00             │
+│   + New recipe   │────────────────────────────────│
+│ Results        ⌄ │ Today 10:00                    │
+│ ✓ Daily digest   │ NEEDS YOUR REPLY OR ACTION     │
+│   All results    │ Nora Hill asks in Mail ...     │
+│                  │────────────────────────────────│
+│ Settings         │ Yesterday 10:00  ▸             │
 │ ⓘ Nothing leaves this Mac                         │
 └───────────────────────────────────────────────────┘
 ```
 
-- **Window.** A sidebar with recipes, results and settings. The detail pane shows a recipe with
-  its latest result and its history.
+- **Window.** A sidebar with two sections that collapse: the recipes, and the five latest
+  results with a row for all results. Settings is at the bottom of the sidebar. A right-click
+  on a recipe gives Edit and Delete. The detail pane shows a recipe with its latest result and
+  its history.
 - **Recipe form.** Name, trigger, and a list of steps. The user adds, removes and orders steps.
   Each step has its own small form. The form writes the YAML file. A recipe that was edited by
   hand opens in the form if it is valid.
@@ -341,11 +344,14 @@ optional key, model name, and a Test button. The key is in the macOS Keychain.
 - **Onboarding.** Three screens: what Axel does and its privacy promise; the macOS permissions,
   each with its state and a button; the model download with a progress bar. Axel asks only for
   the permissions that the enabled sources need.
-- **Starter recipe.** Axel ships with "Daily digest", made from the user's existing brief.
+- **Starter recipe.** Axel ships with "Daily digest".
 
 ### 8.9 Privacy state
 
-The line at the foot of the window is always present and always true:
+Axel shows the privacy state in two places. The "Recipe data" row in Settings always shows it.
+The foot of the window shows "Nothing leaves this Mac" when that is true, and no privacy line
+when it is not. The foot of the window also shows a model download, with its progress and a
+Stop button.
 
 | Model setting | Text |
 |---|---|
@@ -356,20 +362,20 @@ The line at the foot of the window is always present and always true:
 When the user saves an external address that is not on this Mac, Axel asks for one
 confirmation that names the host.
 
-While the access for other apps is on (section 8.13), the line is in the warning colour and
-says "Other apps on this Mac can read your data through Axel". With a remote model, it shows
-both texts.
+While the access for other apps is on (section 8.13), the row in Settings is in the warning
+colour and says "Other apps on this Mac can read your data through Axel". With a remote model,
+it shows both texts.
 
-Axel itself makes network requests for two purposes only: the model download and the app
-update check. Settings lists both.
+Axel itself makes network requests for one purpose only: the model download. An app update
+check is not in the app.
 
 ### 8.10 Data access
 
 The source of Axel is self-contained. Axel has no dependency on the MacCP package.
 
 Axel has its own data access module. Its code starts from the MacCP source
-(`github.com/ordishs/MacCP`, MIT licence, same author) and is then Axel's own. The builder
-takes the parts that read data and writes a typed API for them:
+(`github.com/ordishs/MacCP`, MIT licence, same author) and is then Axel's own. Axel
+takes the parts that read data and has a typed API for them:
 
 - Taken and adapted: the SQLite reader, the Mail index and `.emlx` reader, the Messages,
   WhatsApp and Notes database readers, the Calendar, Reminders and Contacts readers, the
@@ -412,8 +418,8 @@ with a message that names the switch.
 
 ### 8.13 Access for other apps (MCP), version 0.2
 
-Decision of the user, 2026-12-13: Axel can serve its reads to other apps on the Mac, for
-example localcode. It is an advanced option with a clear warning.
+Decision of 2026-12-13: Axel can serve its reads to other apps on the Mac, for
+example a coding agent. It is an advanced option with a clear warning.
 
 Rules:
 
@@ -437,7 +443,7 @@ Rules:
 - The privacy line changes while the service is on (section 8.9).
 - A port that another app uses gives a clear status text. The setting stays on.
 
-## 9. Left to the builder
+## 9. Left to the implementation
 
 - The Xcode project layout and the module split.
 - The storage format of results and logs.
@@ -509,7 +515,7 @@ Not tested: a run on a day that has calendar events or reminders, and a wake fro
 - Two faults found and fixed: a call longer than 30 s lost its connection, and a message
   search without the Contacts permission took 8 to 32 s. Both now take under 1 s.
 
-A real session of localcode against Axel worked on the Mac of the user (2026-12-13). The activity log of Axel shows the calls.
+A real session of an MCP client against Axel worked (2026-12-13). The activity log of Axel shows the calls.
 
 ## 12. Later versions
 
@@ -531,8 +537,8 @@ A real session of localcode against Axel worked on the Mac of the user (2026-12-
 
 ## 14. Texts of the starter recipe
 
-The user's existing brief is `~/.localcode/jobs/daily-digest/brief.md`. Its tool instructions
-are for the pi agent and are not used. Its decision rules and reply format are used.
+The starter recipe comes from an earlier digest brief of the author. Its decision rules and
+reply format are used.
 
 The `ask` step sends two texts. The system text below is the one that the recipe-style test
 runs of section 11 used. In Axel, two parts are fixed for every `ask` step: the paragraph that
