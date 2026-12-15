@@ -151,10 +151,32 @@ struct ResultRow: View {
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $open) {
-            ResultBody(result: result).padding(.vertical, 6)
-        } label: {
-            ResultHeading(result: result, showName: showName)
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    open.toggle()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                        .frame(width: 12)
+
+                    ResultHeading(result: result, showName: showName)
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(open ? "Open" : "Closed")
+
+            if open {
+                ResultBody(result: result)
+                    .padding(.leading, 20)
+                    .padding(.vertical, 6)
+            }
         }
         .onChange(of: open, initial: true) {
             seen()
